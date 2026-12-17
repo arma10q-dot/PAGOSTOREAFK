@@ -350,7 +350,15 @@ export default function App() {
       if (data.configured && (!res.ok || !data.nickname)) {
         setIdValido(false);
         setVerifiedNickname(null);
-        setEstadoMsg({ text: '❌ No se encontró el apodo del jugador', type: 'invalido' });
+        const isBusy =
+          res.status === 429 ||
+          /busy|wait|rate|limit|too many|try again|espera|segundos/i.test(data.error || '');
+        setEstadoMsg({
+          text: isBusy
+            ? '⏳ Servidor ocupado, intenta de nuevo en unos segundos'
+            : '❌ No se encontró el apodo del jugador',
+          type: 'invalido',
+        });
         return;
       }
 

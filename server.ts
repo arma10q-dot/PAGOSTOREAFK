@@ -39,6 +39,36 @@ function extractNickname(payload: unknown): string | null {
   return null;
 }
 
+const PLAYER_CACHE_TTL_MS = 30 * 60 * 1000;
+const PLAYER_CACHE_MAX_ENTRIES = 500;
+const playerCache = new Map<string, { nickname: string; expiresAt: number }>();
+
+function getCachedNickname(uid: string): string | null {
+  const entry = playerCache.get(uid);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) {
+    playerCache.delete(uid);
+    return null;
+  }
+  return entry.nickname;
+}
+
+function setCachedNickname(uid: string, nickname: string) {
+  if (playerCache.size >= PLAYER_CACHE_MAX_ENTRIES) {
+    const oldestKey = playerCache.keys().next().value;
+    if (oldestKey) playerCache.delete(oldestKey);
+  }
+  playerCache.set(uid, { nickname, expiresAt: Date.now() + PLAYER_CACHE_TTL_MS });
+}
+
+function isBusyOrRateLimited(status: number, errMsg: string | null): boolean {
+  if (status === 429 || status === 503) return true;
+  if (!errMsg) return false;
+  return /busy|wait|rate|limit|too many|try again/i.test(errMsg);
+}
+
+const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 async function startServer() {
   const app = express();
   app.use(express.json());
@@ -49,6 +79,12 @@ async function startServer() {
 
     if (!/^\d{5,15}$/.test(rawUid)) {
       res.status(400).json({ error: 'ID numérico inválido', nickname: null });
+      return;
+    }
+
+    const cachedNickname = getCachedNickname(rawUid);
+    if (cachedNickname) {
+      res.json({ configured: true, nickname: cachedNickname, cached: true });
       return;
     }
 
@@ -112,33 +148,56 @@ async function startServer() {
         body = JSON.stringify({ game: 'freefire', player_id: rawUid });
       }
 
-      const upstream = await fetch(targetUrl, {
-        method,
-        headers,
-        body,
-        signal: AbortSignal.timeout(10000),
-      });
+      const retryDelays = [1800, 2500];
+      let lastResult = { ok: false, status: 502, nickname: null as string | null, errMsg: null as string | null };
 
-      const data = (await upstream.json().catch(() => null)) as Record<string, unknown> | null;
-      const nickname = upstream.ok ? extractNickname(data) : null;
-      const errMsg =
-        (data && (typeof data.error === 'string' ? data.error : typeof data.message === 'string' ? data.message : null)) ||
-        null;
+      for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
+        const upstream = await fetch(targetUrl, {
+          method,
+          headers,
+          body,
+          signal: AbortSignal.timeout(10000),
+        });
 
-      return { ok: upstream.ok, status: upstream.status, nickname, errMsg };
+        const data = (await upstream.json().catch(() => null)) as Record<string, unknown> | null;
+        const nickname = upstream.ok ? extractNickname(data) : null;
+        const errMsg =
+          (data && (typeof data.error === 'string' ? data.error : typeof data.message === 'string' ? data.message : null)) ||
+          null;
+
+        lastResult = { ok: upstream.ok, status: upstream.status, nickname, errMsg };
+
+        if (nickname) {
+          return lastResult;
+        }
+
+        if (attempt < retryDelays.length && isBusyOrRateLimited(upstream.status, errMsg)) {
+          await delay(retryDelays[attempt]);
+          continue;
+        }
+
+        break;
+      }
+
+      return lastResult;
     };
 
     try {
       const candidates = customUrl ? [customUrl, DEFAULT_PUBLIC_PLAYER_API] : [DEFAULT_PUBLIC_PLAYER_API];
       let lastErr = 'Jugador no encontrado';
       let foundNotFound = false;
+      let rateLimited = false;
 
       for (const candidate of candidates) {
         try {
           const result = await queryEndpoint(candidate);
           if (result.nickname) {
+            setCachedNickname(rawUid, result.nickname);
             res.json({ configured: true, nickname: result.nickname });
             return;
+          }
+          if (isBusyOrRateLimited(result.status, result.errMsg)) {
+            rateLimited = true;
           }
           if (result.status === 404 || (result.errMsg && /not found/i.test(result.errMsg))) {
             foundNotFound = true;
@@ -151,7 +210,8 @@ async function startServer() {
         }
       }
 
-      res.status(foundNotFound ? 404 : 502).json({
+      const errorStatus = rateLimited ? 429 : foundNotFound ? 404 : 502;
+      res.status(errorStatus).json({
         configured: true,
         error: lastErr,
         nickname: null,
