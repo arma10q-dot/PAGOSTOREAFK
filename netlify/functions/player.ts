@@ -1,3 +1,4 @@
+const SMILE_ONE_PLAYER_API = 'https://www.smile.one/mx/merchant/freefire/checkrole';
 const DEFAULT_PUBLIC_PLAYER_API = 'https://auraffxserverinfocheckerapi.onrender.com/api/player?uid={UID}';
 const PLAYER_CACHE_TTL_MS = 30 * 60 * 1000;
 const PLAYER_CACHE_MAX_ENTRIES = 500;
@@ -101,7 +102,7 @@ export default async function handler(req: Request): Promise<Response> {
       targetUrl = endpointTemplate
         .replace(/\{UID\}/g, encodeURIComponent(rawUid))
         .replace(/\{REGION\}/g, encodeURIComponent(safeServer));
-    } else if (/\/check\/?$/i.test(endpointTemplate)) {
+    } else if (/\/checkrole\/?$/i.test(endpointTemplate) || /\/check\/?$/i.test(endpointTemplate)) {
       targetUrl = endpointTemplate;
     } else if (/\/api\//i.test(endpointTemplate) || endpointTemplate.includes('?')) {
       const sep = endpointTemplate.includes('?') ? '&' : '?';
@@ -133,7 +134,12 @@ export default async function handler(req: Request): Promise<Response> {
       headers['X-API-Key'] = configuredKey;
     }
 
-    if (/\/check\/?$/i.test(targetUrl)) {
+    if (/\/checkrole\/?$/i.test(targetUrl)) {
+      method = 'POST';
+      headers['Content-Type'] = 'application/x-www-form-urlencoded';
+      headers['X-Requested-With'] = 'XMLHttpRequest';
+      body = new URLSearchParams({ uid: rawUid, pid: 'freefire' }).toString();
+    } else if (/\/check\/?$/i.test(targetUrl)) {
       method = 'POST';
       headers['Content-Type'] = 'application/json';
       body = JSON.stringify({ game: 'freefire', player_id: rawUid });
@@ -153,8 +159,15 @@ export default async function handler(req: Request): Promise<Response> {
       const data = (await upstream.json().catch(() => null)) as Record<string, unknown> | null;
       const nickname = upstream.ok ? extractNickname(data) : null;
       const errMsg =
-        (data && (typeof data.error === 'string' ? data.error : typeof data.message === 'string' ? data.message : null)) ||
-        null;
+        !nickname && data
+          ? (typeof data.error === 'string'
+              ? data.error
+              : typeof data.message === 'string'
+                ? data.message
+                : typeof data.info === 'string'
+                  ? data.info
+                  : null)
+          : null;
 
       lastResult = { ok: upstream.ok, status: upstream.status, nickname, errMsg };
 
@@ -174,7 +187,9 @@ export default async function handler(req: Request): Promise<Response> {
   };
 
   try {
-    const candidates = customUrl ? [customUrl, DEFAULT_PUBLIC_PLAYER_API] : [DEFAULT_PUBLIC_PLAYER_API];
+    const candidates = customUrl
+      ? [customUrl, SMILE_ONE_PLAYER_API, DEFAULT_PUBLIC_PLAYER_API]
+      : [SMILE_ONE_PLAYER_API, DEFAULT_PUBLIC_PLAYER_API];
     let lastErr = 'Jugador no encontrado';
     let foundNotFound = false;
     let rateLimited = false;
@@ -189,7 +204,7 @@ export default async function handler(req: Request): Promise<Response> {
         if (isBusyOrRateLimited(result.status, result.errMsg)) {
           rateLimited = true;
         }
-        if (result.status === 404 || (result.errMsg && /not found/i.test(result.errMsg))) {
+        if (result.status === 404 || (result.errMsg && /not found|inv[aá]lido/i.test(result.errMsg))) {
           foundNotFound = true;
         }
         if (result.errMsg) {
@@ -200,7 +215,7 @@ export default async function handler(req: Request): Promise<Response> {
       }
     }
 
-    const errorStatus = rateLimited ? 429 : foundNotFound ? 404 : 502;
+    const errorStatus = rateLimited && !foundNotFound ? 429 : foundNotFound ? 404 : 502;
     return jsonResponse(
       {
         configured: true,
