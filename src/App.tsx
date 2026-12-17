@@ -429,7 +429,7 @@ export default function App() {
     setTimeout(() => {
       setIsCompletingPay(false);
       setScreen('metodos');
-    }, 2500);
+    }, 1000);
   };
 
   const handleCompletePayment = () => {
@@ -456,7 +456,7 @@ export default function App() {
       setTxTime(fechaStr);
       setIsCompletingPay(false);
       setScreen('exito');
-    }, 3000);
+    }, 1000);
   };
 
   const handleReturnHome = () => {
