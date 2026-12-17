@@ -1,0 +1,6 @@
+{
+  "name": "Pagostore - Recarga Free Fire",
+  "description": "Centro Oficial de Recargas Garena - Free Fire",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

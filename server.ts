@@ -1,0 +1,184 @@
+import 'dotenv/config';
+import express from 'express';
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const PORT = 3000;
+
+function extractNickname(payload: unknown): string | null {
+  if (!payload || typeof payload !== 'object') return null;
+  const obj = payload as Record<string, unknown>;
+
+  const direct =
+    obj.nickname ??
+    obj.Nickname ??
+    obj.playerName ??
+    obj.name ??
+    obj.username;
+  if (typeof direct === 'string' && direct.trim()) {
+    return direct.trim();
+  }
+
+  const nestedBasic = (obj.basicInfo ?? obj.basic_info ?? obj.player ?? obj.data) as
+    | Record<string, unknown>
+    | undefined;
+  if (nestedBasic && typeof nestedBasic === 'object') {
+    const nestedNick =
+      nestedBasic.nickname ??
+      nestedBasic.Nickname ??
+      nestedBasic.playerName ??
+      nestedBasic.name;
+    if (typeof nestedNick === 'string' && nestedNick.trim()) {
+      return nestedNick.trim();
+    }
+  }
+
+  return null;
+}
+
+async function startServer() {
+  const app = express();
+  app.use(express.json());
+
+  app.get('/api/player', async (req, res) => {
+    const rawUid = typeof req.query.uid === 'string' ? req.query.uid.trim() : '';
+    const rawServer = typeof req.query.server === 'string' ? req.query.server.trim().toUpperCase() : 'US';
+
+    if (!/^\d{5,15}$/.test(rawUid)) {
+      res.status(400).json({ error: 'ID numérico inválido', nickname: null });
+      return;
+    }
+
+    const safeServer = /^[A-Z0-9]{2,6}$/.test(rawServer) ? rawServer : 'US';
+    const configuredApi = (process.env.FREEFIRE_API_URL || '').trim();
+    const configuredKey = (process.env.FREEFIRE_API_KEY || '').trim();
+    const rapidApiKey = (process.env.RAPIDAPI_KEY || '').trim();
+    const rapidApiHost = (process.env.RAPIDAPI_HOST || '').trim();
+
+    const DEFAULT_PUBLIC_PLAYER_API = 'https://auraffxserverinfocheckerapi.onrender.com/api/player?uid={UID}';
+    const isValidHttpUrl = (val: string) => /^https?:\/\/[^/\s]+/i.test(val);
+
+    let customUrl = configuredApi && configuredApi !== 'MY_FREEFIRE_API_URL' && isValidHttpUrl(configuredApi)
+      ? configuredApi
+      : '';
+    if (!customUrl && rapidApiHost && /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(rapidApiHost)) {
+      customUrl = `https://${rapidApiHost}/check`;
+    }
+
+    const queryEndpoint = async (endpointTemplate: string) => {
+      let targetUrl: string;
+      if (endpointTemplate.includes('{UID}') || endpointTemplate.includes('{REGION}')) {
+        targetUrl = endpointTemplate
+          .replace(/\{UID\}/g, encodeURIComponent(rawUid))
+          .replace(/\{REGION\}/g, encodeURIComponent(safeServer));
+      } else if (/\/check\/?$/i.test(endpointTemplate)) {
+        targetUrl = endpointTemplate;
+      } else if (/\/api\//i.test(endpointTemplate) || endpointTemplate.includes('?')) {
+        const sep = endpointTemplate.includes('?') ? '&' : '?';
+        targetUrl = `${endpointTemplate}${sep}uid=${encodeURIComponent(rawUid)}&server=${encodeURIComponent(safeServer)}`;
+      } else {
+        const base = endpointTemplate.replace(/\/+$/, '');
+        targetUrl = `${base}/get_player_personal_show?server=${encodeURIComponent(safeServer)}&uid=${encodeURIComponent(rawUid)}`;
+      }
+
+      const parsedHost = new URL(targetUrl).hostname;
+      const isRapidApi = parsedHost.endsWith('.rapidapi.com');
+      const effectiveRapidKey = rapidApiKey || configuredKey;
+      const effectiveRapidHost = rapidApiHost || parsedHost;
+
+      const headers: Record<string, string> = {
+        Accept: 'application/json',
+        'User-Agent': 'PagostoreCenter/1.0 (+https://pagostore.local)',
+      };
+
+      let method: 'GET' | 'POST' = 'GET';
+      let body: string | undefined;
+
+      if (isRapidApi && effectiveRapidKey) {
+        headers['X-RapidAPI-Key'] = effectiveRapidKey;
+        if (effectiveRapidHost) {
+          headers['X-RapidAPI-Host'] = effectiveRapidHost;
+        }
+      } else if (!isRapidApi && configuredKey) {
+        headers['X-API-Key'] = configuredKey;
+      }
+
+      if (/\/check\/?$/i.test(targetUrl)) {
+        method = 'POST';
+        headers['Content-Type'] = 'application/json';
+        body = JSON.stringify({ game: 'freefire', player_id: rawUid });
+      }
+
+      const upstream = await fetch(targetUrl, {
+        method,
+        headers,
+        body,
+        signal: AbortSignal.timeout(10000),
+      });
+
+      const data = (await upstream.json().catch(() => null)) as Record<string, unknown> | null;
+      const nickname = upstream.ok ? extractNickname(data) : null;
+      const errMsg =
+        (data && (typeof data.error === 'string' ? data.error : typeof data.message === 'string' ? data.message : null)) ||
+        null;
+
+      return { ok: upstream.ok, status: upstream.status, nickname, errMsg };
+    };
+
+    try {
+      const candidates = customUrl ? [customUrl, DEFAULT_PUBLIC_PLAYER_API] : [DEFAULT_PUBLIC_PLAYER_API];
+      let lastErr = 'Jugador no encontrado';
+      let foundNotFound = false;
+
+      for (const candidate of candidates) {
+        try {
+          const result = await queryEndpoint(candidate);
+          if (result.nickname) {
+            res.json({ configured: true, nickname: result.nickname });
+            return;
+          }
+          if (result.status === 404 || (result.errMsg && /not found/i.test(result.errMsg))) {
+            foundNotFound = true;
+          }
+          if (result.errMsg) {
+            lastErr = result.errMsg;
+          }
+        } catch (err) {
+          console.error('Player lookup candidate failed:', err);
+        }
+      }
+
+      res.status(foundNotFound ? 404 : 502).json({
+        configured: true,
+        error: lastErr,
+        nickname: null,
+      });
+    } catch {
+      res.status(502).json({ configured: true, error: 'Error consultando el servicio', nickname: null });
+    }
+  });
+
+  if (process.env.NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distPath = path.resolve(__dirname, 'dist');
+    app.use(express.static(distPath));
+    app.get('*', (_req, res) => {
+      res.sendFile(path.join(distPath, 'index.html'));
+    });
+  }
+
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Server running on http://0.0.0.0:${PORT}`);
+  });
+}
+
+startServer();
