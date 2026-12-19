@@ -618,7 +618,7 @@ export default function App() {
       setTxTime(fechaStr);
       setIsCompletingPay(false);
       setScreen('exito');
-    }, 1000);
+    }, 2000);
   };
 
   const handleReturnHome = () => {
