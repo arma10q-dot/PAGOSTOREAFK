@@ -30,6 +30,13 @@
           "description": "Optional Google avatar URL.",
           "maxLength": 500
         },
+        "accessCode": {
+          "type": "string",
+          "description": "Unique activation code displayed to the user for developer approval.",
+          "minLength": 11,
+          "maxLength": 11,
+          "pattern": "^CRXZ-[A-Z0-9]{6}$"
+        },
         "role": {
           "type": "string",
           "enum": ["user", "admin"],

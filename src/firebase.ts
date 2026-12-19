@@ -15,6 +15,38 @@ export function isAdminEmail(email?: string | null): boolean {
   return (ADMIN_EMAILS as readonly string[]).includes(normalized);
 }
 
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+export function generateAccessCode(uid: string): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < uid.length; i++) {
+    const ch = uid.charCodeAt(i);
+    h1 ^= ch;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= ch + i * 31;
+    h2 = Math.imul(h2, 0x85ebca6b);
+  }
+  let suffix = '';
+  for (let i = 0; i < 6; i++) {
+    const mixed = i % 2 === 0 ? (h1 >>> (i * 5)) : (h2 >>> ((i - 1) * 5));
+    suffix += CODE_ALPHABET[Math.abs(mixed) % CODE_ALPHABET.length];
+  }
+  return `CRXZ-${suffix}`;
+}
+
+export function normalizeAccessCode(input: string): string {
+  const cleaned = input.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!cleaned) return '';
+  if (cleaned.startsWith('CRXZ') && cleaned.length === 10) {
+    return `CRXZ-${cleaned.slice(4)}`;
+  }
+  if (cleaned.length === 6) {
+    return `CRXZ-${cleaned}`;
+  }
+  return input.trim().toUpperCase();
+}
+
 export enum OperationType {
   CREATE = 'create',
   UPDATE = 'update',

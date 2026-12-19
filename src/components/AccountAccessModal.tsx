@@ -12,13 +12,20 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
-import { db, handleFirestoreError, OperationType } from '../firebase';
+import {
+  db,
+  generateAccessCode,
+  handleFirestoreError,
+  normalizeAccessCode,
+  OperationType,
+} from '../firebase';
 
 export interface UserProfile {
   uid: string;
   email: string;
   displayName: string;
   photoURL?: string;
+  accessCode?: string;
   role: 'user' | 'admin';
   active: boolean;
   expiresAtMs: number;
@@ -149,6 +156,13 @@ export default function AccountAccessModal({
   const [userQueriesMap, setUserQueriesMap] = useState<Record<string, PlayerQueryRecord[]>>({});
   const [userQueriesLoadingUid, setUserQueriesLoadingUid] = useState<string | null>(null);
   const [panelError, setPanelError] = useState<string | null>(null);
+  const [panelSuccess, setPanelSuccess] = useState<string | null>(null);
+
+  const [codeInput, setCodeInput] = useState('');
+  const [codeDurationKey, setCodeDurationKey] = useState<'1h' | '24h' | '7d' | '30d' | 'custom'>('24h');
+  const [codeCustomMinutes, setCodeCustomMinutes] = useState('');
+  const [activatingByCode, setActivatingByCode] = useState(false);
+  const [copiedOwnCode, setCopiedOwnCode] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -288,10 +302,116 @@ export default function AccountAccessModal({
     setCustomMinutesByUid((prev) => ({ ...prev, [target.uid]: '' }));
   };
 
+  const handleActivateByCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isAdmin || activatingByCode) return;
+
+    const normalized = normalizeAccessCode(codeInput);
+    if (!/^CRXZ-[A-Z0-9]{6}$/.test(normalized)) {
+      setPanelSuccess(null);
+      setPanelError('Ingresa un código válido (ej: CRXZ-A7K29M o sus 6 caracteres).');
+      return;
+    }
+
+    let addMs = 0;
+    let durationLabel = '';
+    if (codeDurationKey === '1h') {
+      addMs = 60 * 60 * 1000;
+      durationLabel = '1 hora';
+    } else if (codeDurationKey === '24h') {
+      addMs = 24 * 60 * 60 * 1000;
+      durationLabel = '24 horas';
+    } else if (codeDurationKey === '7d') {
+      addMs = 7 * 24 * 60 * 60 * 1000;
+      durationLabel = '7 días';
+    } else if (codeDurationKey === '30d') {
+      addMs = 30 * 24 * 60 * 60 * 1000;
+      durationLabel = '30 días';
+    } else {
+      const mins = parseInt(codeCustomMinutes.replace(/\D/g, ''), 10);
+      if (!Number.isFinite(mins) || mins <= 0 || mins > 525600) {
+        setPanelSuccess(null);
+        setPanelError('Ingresa minutos válidos (1 a 525600).');
+        return;
+      }
+      addMs = mins * 60 * 1000;
+      durationLabel = `${mins} min`;
+    }
+
+    setActivatingByCode(true);
+    setPanelError(null);
+    setPanelSuccess(null);
+
+    try {
+      let currentList = usersList;
+      let target = currentList.find(
+        (u) => (u.accessCode || generateAccessCode(u.uid)) === normalized
+      );
+
+      if (!target) {
+        const snap = await getDocs(query(collection(db, 'users'), limit(50)));
+        currentList = snap.docs.map((d) => d.data() as UserProfile);
+        currentList.sort((a, b) => {
+          if (a.role !== b.role) return a.role === 'admin' ? -1 : 1;
+          return (a.email || '').localeCompare(b.email || '');
+        });
+        setUsersList(currentList);
+        target = currentList.find(
+          (u) => (u.accessCode || generateAccessCode(u.uid)) === normalized
+        );
+      }
+
+      if (!target) {
+        setPanelError(`No se encontró ninguna cuenta con el código ${normalized}.`);
+        return;
+      }
+
+      if (target.role === 'admin') {
+        setPanelSuccess(`La cuenta ${target.email} ya es desarrollador con acceso ilimitado.`);
+        setCodeInput('');
+        return;
+      }
+
+      const baseMs = target.active && target.expiresAtMs > Date.now() ? target.expiresAtMs : Date.now();
+      const nextExpiresAtMs = Math.floor(baseMs + addMs);
+      const path = `users/${target.uid}`;
+      const patch: Record<string, unknown> = {
+        active: true,
+        expiresAtMs: nextExpiresAtMs,
+        updatedAt: serverTimestamp(),
+      };
+      if (!target.accessCode) {
+        patch.accessCode = normalized;
+      }
+
+      await updateDoc(doc(db, 'users', target.uid), patch);
+      setUsersList((prev) =>
+        prev.map((u) =>
+          u.uid === target!.uid
+            ? { ...u, active: true, expiresAtMs: nextExpiresAtMs, accessCode: normalized }
+            : u
+        )
+      );
+      setCodeInput('');
+      setCodeCustomMinutes('');
+      setPanelSuccess(`Activado ${target.email} (${normalized}) por ${durationLabel}.`);
+    } catch (err) {
+      try {
+        handleFirestoreError(err, OperationType.WRITE, 'users');
+      } catch {
+        // Logged structured error above
+      }
+      setPanelError('No se pudo activar la cuenta con ese código.');
+    } finally {
+      setActivatingByCode(false);
+    }
+  };
+
   const handleDeactivateUser = async (target: UserProfile) => {
     if (!isAdmin || actionBusyUid) return;
     setActionBusyUid(target.uid);
     setPanelError(null);
+    setPanelSuccess(null);
     const path = `users/${target.uid}`;
     try {
       await updateDoc(doc(db, 'users', target.uid), {
@@ -358,6 +478,18 @@ export default function AccountAccessModal({
   const ownStatus = getStatusInfo(profile, nowMs, isAdmin);
   const ownMsLeft =
     profile && profile.active && profile.expiresAtMs > nowMs ? profile.expiresAtMs - nowMs : 0;
+  const ownAccessCode = user ? profile?.accessCode || generateAccessCode(user.uid) : '';
+
+  const handleCopyOwnCode = async () => {
+    if (!ownAccessCode) return;
+    try {
+      await navigator.clipboard.writeText(ownAccessCode);
+      setCopiedOwnCode(true);
+      window.setTimeout(() => setCopiedOwnCode(false), 2000);
+    } catch {
+      // Clipboard unavailable
+    }
+  };
 
   return (
     <div
@@ -469,6 +601,12 @@ export default function AccountAccessModal({
                 </div>
               )}
 
+              {panelSuccess && (
+                <div className="rounded-md border border-[#10b981]/40 bg-[#10b981]/10 px-3 py-2 text-xs text-[#6ee7b7]">
+                  {panelSuccess}
+                </div>
+              )}
+
               {/* Own status bar (for everyone; read-only for regular users) */}
               {!isAdmin && (
                 <div className="rounded-lg border border-[#3a3a47] bg-[#2d2d3a] p-4">
@@ -497,6 +635,23 @@ export default function AccountAccessModal({
                       Vencimiento: <span className="text-[#d7d7d9]">{formatExpiryDate(profile.expiresAtMs)}</span>
                     </div>
                   )}
+                  <div className="mt-3 flex items-center justify-between gap-2 rounded-md border border-[#3f3f4e] bg-[#1e1e26] px-3 py-2">
+                    <div className="min-w-0">
+                      <div className="text-[10px] uppercase tracking-wider text-[#a8a8b3]">
+                        Tu código
+                      </div>
+                      <div className="text-sm font-bold tracking-widest text-white">
+                        {ownAccessCode}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyOwnCode()}
+                      className="shrink-0 cursor-pointer rounded border border-[#3f3f4e] bg-[#2a2a38] px-2.5 py-1 text-[11px] font-semibold text-white hover:border-[#e4372e]"
+                    >
+                      {copiedOwnCode ? 'Copiado' : 'Copiar'}
+                    </button>
+                  </div>
                   <p className="mt-3 text-[11px] text-[#9c9ca6]">
                     Solo el dueño puede activar o modificar tu tiempo de acceso.
                   </p>
@@ -543,6 +698,58 @@ export default function AccountAccessModal({
               {/* Admin Users Management */}
               {isAdmin && adminTab === 'usuarios' && (
                 <div className="flex flex-col gap-3">
+                  <form
+                    onSubmit={(e) => void handleActivateByCode(e)}
+                    className="rounded-lg border border-[#e4372e]/35 bg-[#1b1b25] p-3.5"
+                  >
+                    <div className="mb-2 text-xs font-bold text-white">
+                      Activar usuario por código
+                    </div>
+                    <div className="flex flex-col gap-2 sm:flex-row">
+                      <input
+                        type="text"
+                        placeholder="CRXZ-A7K29M"
+                        value={codeInput}
+                        onChange={(e) => setCodeInput(e.target.value.toUpperCase())}
+                        className="h-9 flex-1 rounded border border-[#3f3f4e] bg-[#353542] px-3 text-xs font-semibold uppercase tracking-wider text-white placeholder:font-normal placeholder:tracking-normal placeholder:text-[#9c9ca6] outline-none focus:border-[#e4372e]"
+                      />
+                      <select
+                        value={codeDurationKey}
+                        onChange={(e) =>
+                          setCodeDurationKey(
+                            e.target.value as '1h' | '24h' | '7d' | '30d' | 'custom'
+                          )
+                        }
+                        className="h-9 rounded border border-[#3f3f4e] bg-[#353542] px-2.5 text-xs font-medium text-white outline-none focus:border-[#e4372e]"
+                      >
+                        <option value="1h">+1 hora</option>
+                        <option value="24h">+24 horas</option>
+                        <option value="7d">+7 días</option>
+                        <option value="30d">+30 días</option>
+                        <option value="custom">Minutos</option>
+                      </select>
+                      <button
+                        type="submit"
+                        disabled={activatingByCode}
+                        className="h-9 cursor-pointer rounded border-none bg-[#e4372e] px-4 text-xs font-bold text-white hover:bg-[#cf2f27] disabled:opacity-50"
+                      >
+                        {activatingByCode ? 'Activando...' : 'Activar'}
+                      </button>
+                    </div>
+                    {codeDurationKey === 'custom' && (
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        placeholder="Cantidad de minutos (ej: 120)"
+                        value={codeCustomMinutes}
+                        onChange={(e) =>
+                          setCodeCustomMinutes(e.target.value.replace(/\D/g, ''))
+                        }
+                        className="mt-2 h-8 w-full rounded border border-[#3f3f4e] bg-[#353542] px-3 text-xs text-white placeholder:text-[#9c9ca6] outline-none focus:border-[#e4372e]"
+                      />
+                    )}
+                  </form>
+
                   {usersLoading ? (
                     <div className="py-6 text-center text-xs text-[#a8a8b3]">Cargando usuarios...</div>
                   ) : usersList.length === 0 ? (
@@ -552,6 +759,7 @@ export default function AccountAccessModal({
                   ) : (
                     usersList.map((u) => {
                       const uIsAdmin = u.role === 'admin';
+                      const uCode = u.accessCode || generateAccessCode(u.uid);
                       const uStatus = getStatusInfo(u, nowMs, uIsAdmin);
                       const uMsLeft =
                         u.active && u.expiresAtMs > nowMs ? u.expiresAtMs - nowMs : 0;
@@ -577,6 +785,9 @@ export default function AccountAccessModal({
                                 )}
                               </div>
                               <div className="truncate text-xs text-[#a8a8b3]">{u.email}</div>
+                              <div className="mt-1 inline-block rounded border border-[#3f3f4e] bg-[#252531] px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-[#d7d7d9]">
+                                {uCode}
+                              </div>
                             </div>
                             <span
                               className={`shrink-0 rounded border px-2 py-0.5 text-[10px] font-semibold ${uStatus.tone}`}

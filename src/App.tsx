@@ -19,8 +19,16 @@ import {
 } from 'firebase/firestore';
 import RegionModal, { REGIONS, RegionFlag, RegionItem } from './components/RegionModal';
 import AccountAccessModal, { type UserProfile } from './components/AccountAccessModal';
+import AccessGate from './components/AccessGate';
 import DevToolsGuard from './components/DevToolsGuard';
-import { auth, db, handleFirestoreError, isAdminEmail, OperationType } from './firebase';
+import {
+  auth,
+  db,
+  generateAccessCode,
+  handleFirestoreError,
+  isAdminEmail,
+  OperationType,
+} from './firebase';
 
 const ICONO_FF = 'https://cdn-gop.garenanow.com/gop/app/0000/100/067/icon.png';
 const URL_DIAMANTE = 'https://cdn-gop.garenanow.com/gop/app/0000/100/067/point.png';
@@ -313,6 +321,7 @@ export default function App() {
   const [fbUser, setFbUser] = useState<User | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [accessNowMs, setAccessNowMs] = useState(() => Date.now());
 
   const idInputRef = useRef<HTMLInputElement>(null);
   const historyContainerRef = useRef<HTMLDivElement>(null);
@@ -324,6 +333,17 @@ export default function App() {
   const isUserAdmin = Boolean(
     fbUser && fbUser.emailVerified && (isAdminEmail(fbUser.email) || userProfile?.role === 'admin')
   );
+  const hasActiveAccess =
+    isUserAdmin || Boolean(userProfile?.active && userProfile.expiresAtMs > accessNowMs);
+
+  useEffect(() => {
+    if (!fbUser || isUserAdmin || !userProfile?.active || userProfile.expiresAtMs <= 0) return;
+    setAccessNowMs(Date.now());
+    const timer = window.setInterval(() => {
+      setAccessNowMs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [fbUser?.uid, isUserAdmin, userProfile?.active, userProfile?.expiresAtMs]);
 
   const bonus = selectedPkg ? calcBonus(selectedPkg.cant) : calcBonus(DIAMOND_PACKAGES[0].cant);
   const baseCant = selectedPkg ? selectedPkg.cant : DIAMOND_PACKAGES[0].cant;
@@ -361,6 +381,8 @@ export default function App() {
       const safePhoto = u.photoURL && u.photoURL.length <= 500 ? u.photoURL : undefined;
       const shouldBeAdmin = isAdminEmail(u.email) && u.emailVerified;
 
+      const userCode = generateAccessCode(u.uid);
+
       try {
         const snap = await getDoc(userRef);
         if (!snap.exists()) {
@@ -368,6 +390,7 @@ export default function App() {
             uid: u.uid,
             email: u.email.trim().toLowerCase().slice(0, 150),
             displayName: safeDisplayName,
+            accessCode: userCode,
             role: shouldBeAdmin ? 'admin' : 'user',
             active: shouldBeAdmin,
             expiresAtMs: 0,
@@ -385,6 +408,9 @@ export default function App() {
           }
           if (safePhoto && existing.photoURL !== safePhoto) {
             patch.photoURL = safePhoto;
+          }
+          if (!existing.accessCode) {
+            patch.accessCode = userCode;
           }
           if (shouldBeAdmin && (existing.role !== 'admin' || !existing.active)) {
             patch.role = 'admin';
@@ -816,6 +842,22 @@ export default function App() {
   };
 
   const hideTopBar = screen === 'loading-paypal' || screen === 'metodos';
+
+  if (!authReady || !fbUser || !hasActiveAccess) {
+    return (
+      <>
+        <AccessGate
+          authReady={authReady}
+          user={fbUser}
+          profile={userProfile}
+          authError={authError}
+          onSignIn={handleGoogleSignIn}
+          onSignOut={handleGoogleSignOut}
+        />
+        <DevToolsGuard />
+      </>
+    );
+  }
 
   return (
     <>
