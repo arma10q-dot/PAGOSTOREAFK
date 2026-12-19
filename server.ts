@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import crypto from 'crypto';
 import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -7,6 +8,49 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = 3000;
+
+let claimedDevKeyHash: { salt: string; hash: string } | null = null;
+const devKeyAttempts = new Map<string, { count: number; resetAt: number }>();
+
+function checkRateLimit(ip: string): boolean {
+  const now = Date.now();
+  const entry = devKeyAttempts.get(ip);
+  if (!entry || now > entry.resetAt) {
+    devKeyAttempts.set(ip, { count: 1, resetAt: now + 60_000 });
+    return true;
+  }
+  if (entry.count >= 10) return false;
+  entry.count += 1;
+  return true;
+}
+
+function hashPasscode(code: string, salt?: string): { salt: string; hash: string } {
+  const useSalt = salt ?? crypto.randomBytes(16).toString('hex');
+  const hash = crypto.scryptSync(code, useSalt, 64).toString('hex');
+  return { salt: useSalt, hash };
+}
+
+function verifyPasscode(candidate: string): boolean {
+  const envPass = (process.env.DEVTOOLS_PASSCODE || '').trim();
+  if (envPass) {
+    const a = Buffer.from(candidate);
+    const b = Buffer.from(envPass);
+    if (a.length !== b.length) return false;
+    return crypto.timingSafeEqual(a, b);
+  }
+  if (claimedDevKeyHash) {
+    const derived = hashPasscode(candidate, claimedDevKeyHash.salt);
+    const a = Buffer.from(derived.hash, 'hex');
+    const b = Buffer.from(claimedDevKeyHash.hash, 'hex');
+    if (a.length !== b.length) return false;
+    return crypto.timingSafeEqual(a, b);
+  }
+  return false;
+}
+
+function isDevKeyConfigured(): boolean {
+  return Boolean((process.env.DEVTOOLS_PASSCODE || '').trim() || claimedDevKeyHash);
+}
 
 function extractNickname(payload: unknown): string | null {
   if (!payload || typeof payload !== 'object') return null;
@@ -71,7 +115,53 @@ const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function startServer() {
   const app = express();
-  app.use(express.json());
+  app.set('trust proxy', 1);
+  app.use(express.json({ limit: '16kb' }));
+
+  app.get('/api/dev-key-status', (_req, res) => {
+    res.json({ configured: isDevKeyConfigured() });
+  });
+
+  app.post('/api/dev-key-setup', (req, res) => {
+    const ip = req.ip || 'unknown';
+    if (!checkRateLimit(ip)) {
+      res.status(429).json({ ok: false, error: 'Demasiados intentos. Espera un momento.' });
+      return;
+    }
+    if (isDevKeyConfigured()) {
+      res.status(409).json({ ok: false, error: 'La clave ya está configurada.' });
+      return;
+    }
+    const key = typeof req.body?.key === 'string' ? req.body.key.trim() : '';
+    if (key.length < 4 || key.length > 64) {
+      res.status(400).json({ ok: false, error: 'La clave debe tener entre 4 y 64 caracteres.' });
+      return;
+    }
+    claimedDevKeyHash = hashPasscode(key);
+    res.json({ ok: true });
+  });
+
+  app.post('/api/verify-dev-key', (req, res) => {
+    const ip = req.ip || 'unknown';
+    if (!checkRateLimit(ip)) {
+      res.status(429).json({ ok: false, error: 'Demasiados intentos. Espera un momento.' });
+      return;
+    }
+    if (!isDevKeyConfigured()) {
+      res.status(400).json({ ok: false, configured: false, error: 'Clave aún no configurada.' });
+      return;
+    }
+    const key = typeof req.body?.key === 'string' ? req.body.key.trim() : '';
+    if (!key || key.length > 64) {
+      res.status(401).json({ ok: false, error: 'Clave incorrecta.' });
+      return;
+    }
+    if (verifyPasscode(key)) {
+      res.json({ ok: true });
+      return;
+    }
+    res.status(401).json({ ok: false, error: 'Clave incorrecta.' });
+  });
 
   app.get('/api/player', async (req, res) => {
     const rawUid = typeof req.query.uid === 'string' ? req.query.uid.trim() : '';

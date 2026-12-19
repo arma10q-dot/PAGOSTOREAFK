@@ -1,5 +1,26 @@
 import React, { useEffect, useRef, useState } from 'react';
+import {
+  GoogleAuthProvider,
+  onAuthStateChanged,
+  signInWithPopup,
+  signOut,
+  type User,
+} from 'firebase/auth';
+import {
+  addDoc,
+  collection,
+  doc,
+  getDoc,
+  increment,
+  onSnapshot,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+} from 'firebase/firestore';
 import RegionModal, { REGIONS, RegionFlag, RegionItem } from './components/RegionModal';
+import AccountAccessModal, { type UserProfile } from './components/AccountAccessModal';
+import DevToolsGuard from './components/DevToolsGuard';
+import { auth, db, handleFirestoreError, isAdminEmail, OperationType } from './firebase';
 
 const ICONO_FF = 'https://cdn-gop.garenanow.com/gop/app/0000/100/067/icon.png';
 const URL_DIAMANTE = 'https://cdn-gop.garenanow.com/gop/app/0000/100/067/point.png';
@@ -156,13 +177,7 @@ function fmtMonto(v: number): string {
 }
 
 function calcBonus(cant: number): number {
-  const customBonuses: Record<number, number> = {
-    100: 15,
-    310: 62,
-    520: 130,
-    1060: 318,
-  };
-  return customBonuses[cant] ?? Math.floor(cant * 0.1);
+  return Math.floor(cant * 0.1);
 }
 
 function generateIdMov(): string {
@@ -293,6 +308,12 @@ export default function App() {
   const [txTime, setTxTime] = useState('20/7/2026, 16:01:54');
   const [copiedId, setCopiedId] = useState(false);
 
+  const [showAccountModal, setShowAccountModal] = useState(false);
+  const [authReady, setAuthReady] = useState(false);
+  const [fbUser, setFbUser] = useState<User | null>(null);
+  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
+
   const idInputRef = useRef<HTMLInputElement>(null);
   const historyContainerRef = useRef<HTMLDivElement>(null);
   const modalHistoryRef = useRef<HTMLDivElement>(null);
@@ -300,11 +321,168 @@ export default function App() {
   const popoverBtnRef = useRef<HTMLButtonElement>(null);
   const ownerHoldTimerRef = useRef<number | null>(null);
 
+  const isUserAdmin = Boolean(
+    fbUser && fbUser.emailVerified && (isAdminEmail(fbUser.email) || userProfile?.role === 'admin')
+  );
+
   const bonus = selectedPkg ? calcBonus(selectedPkg.cant) : calcBonus(DIAMOND_PACKAGES[0].cant);
   const baseCant = selectedPkg ? selectedPkg.cant : DIAMOND_PACKAGES[0].cant;
   const totalDiamantes = baseCant + bonus;
   const precioActual = selectedPkg ? selectedPkg.precio : DIAMOND_PACKAGES[0].precio;
   const isSpecialOffer = Boolean(selectedPkg?.nombre);
+
+  useEffect(() => {
+    let profileUnsub: (() => void) | null = null;
+
+    const authUnsub = onAuthStateChanged(auth, async (u) => {
+      if (profileUnsub) {
+        profileUnsub();
+        profileUnsub = null;
+      }
+
+      setFbUser(u);
+      setAuthError(null);
+
+      if (!u) {
+        setUserProfile(null);
+        setAuthReady(true);
+        return;
+      }
+
+      if (!u.email || !u.emailVerified) {
+        setUserProfile(null);
+        setAuthError('Tu correo debe estar verificado para usar el control de tiempo.');
+        setAuthReady(true);
+        return;
+      }
+
+      const userRef = doc(db, 'users', u.uid);
+      const safeDisplayName = (u.displayName || u.email.split('@')[0] || 'Usuario').slice(0, 100);
+      const safePhoto = u.photoURL && u.photoURL.length <= 500 ? u.photoURL : undefined;
+      const shouldBeAdmin = isAdminEmail(u.email) && u.emailVerified;
+
+      try {
+        const snap = await getDoc(userRef);
+        if (!snap.exists()) {
+          const payload: Record<string, unknown> = {
+            uid: u.uid,
+            email: u.email.trim().toLowerCase().slice(0, 150),
+            displayName: safeDisplayName,
+            role: shouldBeAdmin ? 'admin' : 'user',
+            active: shouldBeAdmin,
+            expiresAtMs: 0,
+            totalQueries: 0,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          };
+          if (safePhoto) payload.photoURL = safePhoto;
+          await setDoc(userRef, payload);
+        } else {
+          const existing = snap.data() as UserProfile;
+          const patch: Record<string, unknown> = {};
+          if (existing.displayName !== safeDisplayName) {
+            patch.displayName = safeDisplayName;
+          }
+          if (safePhoto && existing.photoURL !== safePhoto) {
+            patch.photoURL = safePhoto;
+          }
+          if (shouldBeAdmin && (existing.role !== 'admin' || !existing.active)) {
+            patch.role = 'admin';
+            patch.active = true;
+          }
+          if (Object.keys(patch).length > 0) {
+            patch.updatedAt = serverTimestamp();
+            await updateDoc(userRef, patch);
+          }
+        }
+      } catch (err) {
+        try {
+          handleFirestoreError(err, OperationType.WRITE, `users/${u.uid}`);
+        } catch {
+          // Structured error logged above
+        }
+      }
+
+      profileUnsub = onSnapshot(
+        userRef,
+        (docSnap) => {
+          if (docSnap.exists()) {
+            setUserProfile(docSnap.data() as UserProfile);
+          }
+          setAuthReady(true);
+        },
+        (err) => {
+          try {
+            handleFirestoreError(err, OperationType.GET, `users/${u.uid}`);
+          } catch {
+            // Structured error logged above
+          }
+          setAuthReady(true);
+        }
+      );
+    });
+
+    return () => {
+      authUnsub();
+      if (profileUnsub) profileUnsub();
+    };
+  }, []);
+
+  const handleGoogleSignIn = async () => {
+    setAuthError(null);
+    try {
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
+      await signInWithPopup(auth, provider);
+    } catch {
+      setAuthError('No se pudo iniciar sesión con Google. Intenta de nuevo.');
+    }
+  };
+
+  const handleGoogleSignOut = async () => {
+    setAuthError(null);
+    try {
+      await signOut(auth);
+      setUserProfile(null);
+    } catch {
+      setAuthError('No se pudo cerrar sesión.');
+    }
+  };
+
+  const recordPlayerQuery = async (uidNum: string, nickname: string, serverCode: string) => {
+    if (!fbUser || !fbUser.emailVerified) return;
+    const canLog =
+      isUserAdmin || Boolean(userProfile?.active && userProfile.expiresAtMs > Date.now());
+    if (!canLog) return;
+
+    const cleanUid = uidNum.replace(/\D/g, '').slice(0, 15);
+    const cleanNick = nickname.trim().slice(0, 100);
+    const cleanServer = serverCode.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10);
+    if (!/^[0-9]{5,15}$/.test(cleanUid) || !cleanNick || !/^[A-Z0-9]{2,10}$/.test(cleanServer)) {
+      return;
+    }
+
+    const queriesPath = `users/${fbUser.uid}/queries`;
+    try {
+      await addDoc(collection(db, 'users', fbUser.uid, 'queries'), {
+        ownerId: fbUser.uid,
+        playerId: cleanUid,
+        nickname: cleanNick,
+        server: cleanServer,
+        createdAt: serverTimestamp(),
+      });
+      await updateDoc(doc(db, 'users', fbUser.uid), {
+        totalQueries: increment(1),
+        updatedAt: serverTimestamp(),
+      });
+    } catch (err) {
+      try {
+        handleFirestoreError(err, OperationType.WRITE, queriesPath);
+      } catch {
+        // Non-blocking: UI verification stays successful
+      }
+    }
+  };
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -475,6 +653,7 @@ export default function App() {
             setVerifiedId(v);
             setVerifiedNickname(realNick);
             saveRecentPlayer(v, realNick);
+            void recordPlayerQuery(v, realNick, serverCode);
             setChannelHighlighted(true);
             setShowLoginModal(false);
             setModalHistoryOpen(false);
@@ -672,23 +851,29 @@ export default function App() {
               <span className="text-[10px] text-[#b0b0b8]">▾</span>
             </button>
 
-            <div
+            <button
+              type="button"
               id="icono-usuario-barra"
-              className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#454550]"
+              onClick={() => setShowAccountModal(true)}
+              aria-label="Perfil y acceso"
+              title="Dueño Moderator CRXZ"
+              className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-full border-none bg-[#464554] p-0 transition-opacity hover:opacity-85"
             >
-              {idValido ? (
+              {fbUser?.photoURL ? (
+                <img src={fbUser.photoURL} alt="Usuario" className="h-full w-full object-cover" />
+              ) : idValido ? (
                 <img src={ICONO_FF} alt="Usuario" className="h-full w-full object-cover" />
               ) : (
                 <svg
                   viewBox="0 0 24 24"
                   fill="currentColor"
-                  className="h-5 w-5 text-[#7a7a88]"
-                  aria-label="Usuario"
+                  className="h-5 w-5 text-[#7b7a8a]"
+                  aria-hidden="true"
                 >
                   <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" />
                 </svg>
               )}
-            </div>
+            </button>
           </div>
         </div>
       </div>
@@ -2421,6 +2606,20 @@ export default function App() {
           </div>
         </div>
       )}
+
+      <AccountAccessModal
+        open={showAccountModal}
+        onClose={() => setShowAccountModal(false)}
+        authReady={authReady}
+        user={fbUser}
+        profile={userProfile}
+        isAdmin={isUserAdmin}
+        onSignIn={handleGoogleSignIn}
+        onSignOut={handleGoogleSignOut}
+        authError={authError}
+      />
+
+      <DevToolsGuard />
     </>
   );
 }

@@ -1,0 +1,130 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Authenticated user profile with developer-managed timed access and query count.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified Google account email.",
+          "minLength": 3,
+          "maxLength": 150
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Optional Google avatar URL.",
+          "maxLength": 500
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "admin"],
+          "description": "Access role managed exclusively by developers."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether timed access is currently enabled by the developer."
+        },
+        "expiresAtMs": {
+          "type": "integer",
+          "description": "Unix epoch milliseconds when user access expires (0 = no active time)."
+        },
+        "totalQueries": {
+          "type": "integer",
+          "description": "Total number of player ID lookups recorded for this user."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of account creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest update."
+        }
+      },
+      "required": ["uid", "email", "displayName", "role", "active", "expiresAtMs", "totalQueries", "createdAt", "updatedAt"]
+    },
+    "PlayerQuery": {
+      "title": "Player Query",
+      "description": "Immutable record of a Free Fire player ID lookup made by a user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the user who executed the lookup.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "playerId": {
+          "type": "string",
+          "description": "Numeric Free Fire player UID.",
+          "minLength": 5,
+          "maxLength": 15,
+          "pattern": "^[0-9]{5,15}$"
+        },
+        "nickname": {
+          "type": "string",
+          "description": "Resolved Free Fire player nickname.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "server": {
+          "type": "string",
+          "description": "Region/server code used for the lookup.",
+          "minLength": 2,
+          "maxLength": 10,
+          "pattern": "^[A-Z0-9]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the lookup."
+        }
+      },
+      "required": ["ownerId", "playerId", "nickname", "server", "createdAt"]
+    },
+    "AdminMarker": {
+      "title": "Admin Marker",
+      "description": "Server-managed marker document designating additional admin UIDs.",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Whether admin privileges are active."
+        }
+      },
+      "required": ["enabled"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile, role, timed access state, and query counter."
+    },
+    "/users/{userId}/queries/{queryId}": {
+      "schema": { "$ref": "#/entities/PlayerQuery" },
+      "description": "Immutable per-user consultation history subcollection."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Admin marker collection (write-disabled from client SDK)."
+    }
+  }
+}
