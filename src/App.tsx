@@ -928,9 +928,7 @@ export default function App() {
               title="Dueño Moderator CRXZ"
               className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-full border-none bg-[#464554] p-0 transition-opacity hover:opacity-85"
             >
-              {fbUser?.photoURL ? (
-                <img src={fbUser.photoURL} alt="Usuario" className="h-full w-full object-cover" />
-              ) : idValido ? (
+              {idValido ? (
                 <img src={ICONO_FF} alt="Usuario" className="h-full w-full object-cover" />
               ) : (
                 <svg
