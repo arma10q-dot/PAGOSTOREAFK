@@ -457,11 +457,38 @@ export default function App() {
   const handleGoogleSignIn = async () => {
     setAuthError(null);
     try {
+      auth.languageCode = 'es';
       const provider = new GoogleAuthProvider();
       provider.setCustomParameters({ prompt: 'select_account' });
       await signInWithPopup(auth, provider);
-    } catch {
-      setAuthError('No se pudo iniciar sesión con Google. Intenta de nuevo.');
+    } catch (err) {
+      const fbErr = err as { code?: string; message?: string };
+      const code = fbErr?.code || 'unknown';
+      console.error('Google Sign-In error:', code, fbErr?.message);
+
+      if (code === 'auth/unauthorized-domain') {
+        setAuthError(
+          `Este dominio (${window.location.hostname}) no está autorizado en Firebase Auth. Agrégalo en Authentication → Settings → Authorized domains.`
+        );
+      } else if (code === 'auth/operation-not-allowed') {
+        setAuthError(
+          'El inicio de sesión con Google no está habilitado en Firebase Authentication.'
+        );
+      } else if (code === 'auth/popup-blocked') {
+        setAuthError(
+          'El navegador bloqueó la ventana de Google. Permite ventanas emergentes o abre la app en una pestaña nueva.'
+        );
+      } else if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        setAuthError('Se cerró la ventana de Google antes de terminar el inicio de sesión.');
+      } else if (code === 'auth/network-request-failed') {
+        setAuthError('Error de red al conectar con Google. Revisa tu conexión e intenta de nuevo.');
+      } else if (code === 'auth/web-storage-unsupported' || code === 'auth/operation-not-supported-in-this-environment') {
+        setAuthError(
+          'Este entorno bloquea el almacenamiento de sesión de Google. Abre la app en una pestaña nueva del navegador.'
+        );
+      } else {
+        setAuthError(`No se pudo iniciar sesión con Google (${code}). Intenta de nuevo.`);
+      }
     }
   };
 

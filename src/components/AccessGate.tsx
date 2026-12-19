@@ -49,9 +49,9 @@ export default function AccessGate({
   return (
     <div
       id="pantalla-acceso-requerido"
-      className="fixed inset-0 z-[50] flex min-h-screen items-center justify-center bg-[#18181e] p-4 text-white"
+      className="fixed inset-0 z-[50] flex overflow-y-auto bg-[#18181e] p-4 text-white"
     >
-      <div className="w-full max-w-[400px] overflow-hidden rounded-xl border border-[#3f3f4e] bg-[#252531] shadow-2xl">
+      <div className="mx-auto my-auto w-full max-w-[400px] overflow-hidden rounded-xl border border-[#3f3f4e] bg-[#252531] shadow-2xl">
         <div className="border-b border-[#3a3a47] bg-[#1f1f2a] px-6 py-5 text-center">
           <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-[#464554]">
             {user?.photoURL ? (

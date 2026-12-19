@@ -9,6 +9,21 @@
   status = 200
 
 [[redirects]]
+  from = "/api/dev-key-status"
+  to = "/.netlify/functions/dev-key/dev-key-status"
+  status = 200
+
+[[redirects]]
+  from = "/api/dev-key-setup"
+  to = "/.netlify/functions/dev-key/dev-key-setup"
+  status = 200
+
+[[redirects]]
+  from = "/api/verify-dev-key"
+  to = "/.netlify/functions/dev-key/verify-dev-key"
+  status = 200
+
+[[redirects]]
   from = "/*"
   to = "/index.html"
   status = 200
