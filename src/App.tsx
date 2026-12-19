@@ -4,6 +4,85 @@ import RegionModal, { REGIONS, RegionFlag, RegionItem } from './components/Regio
 const ICONO_FF = 'https://cdn-gop.garenanow.com/gop/app/0000/100/067/icon.png';
 const URL_DIAMANTE = 'https://cdn-gop.garenanow.com/gop/app/0000/100/067/point.png';
 
+function StepBadge({ num }: { num: number }) {
+  return (
+    <div className="grid shrink-0 items-center" data-marker="true">
+      <svg
+        width="1em"
+        height="1em"
+        viewBox="0 0 24 24"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        className="col-start-1 row-start-1 text-[26px] text-[#e4372e]"
+      >
+        <path
+          d="M0 3C0 1.34315 1.34315 0 3 0H21C22.6569 0 24 1.34315 24 3V15.7574C24 16.553 23.6839 17.3161 23.1213 17.8787L17.8787 23.1213C17.3161 23.6839 16.553 24 15.7574 24H3C1.34315 24 0 22.6569 0 21V3Z"
+          fill="currentColor"
+        />
+      </svg>
+      <div className="col-start-1 row-start-1 text-center text-sm/none font-bold text-white">
+        {num}
+      </div>
+    </div>
+  );
+}
+
+function QuestionIcon() {
+  return (
+    <svg width="1em" height="1em" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <path
+        d="M4.8999 5.39848C4.89981 4.44579 5.67209 3.67344 6.62478 3.67344H7.37471C8.33038 3.67344 9.09977 4.45392 9.09971 5.40371C9.09967 6.05546 8.73195 6.65677 8.14619 6.94967L7.57416 7.23571C7.49793 7.27382 7.44978 7.35173 7.44978 7.43695V7.49844C7.44978 7.78839 7.21473 8.02344 6.92478 8.02344C6.63483 8.02344 6.39978 7.78839 6.39978 7.49844V7.43695C6.39978 6.95403 6.67262 6.51255 7.10456 6.29657L7.6766 6.01053C7.90385 5.8969 8.0497 5.66087 8.04971 5.40365C8.04973 5.0279 7.74459 4.72344 7.37471 4.72344H6.62478C6.25203 4.72344 5.94987 5.02563 5.9499 5.39838C5.94993 5.68833 5.7149 5.9234 5.42495 5.92343C5.135 5.92346 4.89993 5.68843 4.8999 5.39848Z"
+        fill="currentColor"
+      />
+      <path
+        d="M6.9999 10.1484C7.3865 10.1484 7.6999 9.83504 7.6999 9.44844C7.6999 9.06184 7.3865 8.74844 6.9999 8.74844C6.6133 8.74844 6.2999 9.06184 6.2999 9.44844C6.2999 9.83504 6.6133 10.1484 6.9999 10.1484Z"
+        fill="currentColor"
+      />
+      <path
+        fillRule="evenodd"
+        clipRule="evenodd"
+        d="M0.524902 6.99844C0.524902 3.42239 3.42386 0.523438 6.9999 0.523438C10.5759 0.523438 13.4749 3.42239 13.4749 6.99844C13.4749 10.5745 10.5759 13.4734 6.9999 13.4734C3.42386 13.4734 0.524902 10.5745 0.524902 6.99844ZM6.9999 1.57344C4.00376 1.57344 1.5749 4.00229 1.5749 6.99844C1.5749 9.99458 4.00376 12.4234 6.9999 12.4234C9.99605 12.4234 12.4249 9.99458 12.4249 6.99844C12.4249 4.00229 9.99605 1.57344 6.9999 1.57344Z"
+        fill="currentColor"
+      />
+    </svg>
+  );
+}
+
+function SocialLoginIcons() {
+  return (
+    <div className="flex items-center gap-4">
+      <a className="shrink-0 rounded-full bg-[#006AFC] p-1.5 transition-opacity hover:opacity-70" href="#facebook" onClick={(e) => e.preventDefault()}>
+        <svg width="1em" height="1em" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 brightness-0 invert" aria-label="Facebook logo">
+          <path fillRule="evenodd" clipRule="evenodd" d="M25 14.0672C25 7.95496 20.0751 3 14 3C7.92486 3 3 7.95496 3 14.0672C3 19.5912 7.02254 24.1697 12.2812 25V17.2663H9.48828V14.0672H12.2812V11.629C12.2812 8.85525 13.9235 7.32313 16.4361 7.32313C17.6396 7.32313 18.8984 7.53929 18.8984 7.53929V10.2629H17.5114C16.1449 10.2629 15.7188 11.116 15.7188 11.9912V14.0672H18.7695L18.2818 17.2663H15.7188V25C20.9775 24.1697 25 19.5912 25 14.0672Z" fill="#006AFC" />
+        </svg>
+      </a>
+      <a className="shrink-0 rounded-full bg-white p-1.5 outline outline-1 -outline-offset-1 outline-line transition-opacity hover:opacity-70" href="#google" onClick={(e) => e.preventDefault()}>
+        <svg width="1em" height="1em" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" aria-label="Google logo">
+          <path d="M8.18376 14.0001C8.18376 13.3651 8.29209 12.756 8.48376 12.1851L5.11876 9.66846C4.44268 11.0122 4.09159 12.4959 4.09376 14.0001C4.09376 15.5568 4.46209 17.0251 5.11709 18.3285L8.48043 15.8076C8.28432 15.2252 8.18412 14.6147 8.18376 14.0001Z" fill="#FBBC05" />
+          <path d="M14.0922 8.22266C15.5005 8.22266 16.773 8.71099 17.773 9.51099L20.6822 6.66682C18.9097 5.15599 16.6372 4.22266 14.0922 4.22266C10.1405 4.22266 6.74385 6.43516 5.11719 9.66849L8.48385 12.1852C9.25885 9.88016 11.4689 8.22266 14.0922 8.22266Z" fill="#EA4335" />
+          <path d="M14.0922 19.7774C11.468 19.7774 9.25802 18.1199 8.48219 15.8149L5.11719 18.3316C6.74302 21.5649 10.1397 23.7774 14.0922 23.7774C16.5305 23.7774 18.8589 22.9299 20.6072 21.3408L17.4122 18.9224C16.5114 19.4783 15.3764 19.7774 14.0914 19.7774" fill="#34A853" />
+          <path d="M23.6396 14.0002C23.6396 13.4227 23.5479 12.8002 23.4121 12.2227H14.0938V16.0002H19.4571C19.1896 17.2885 18.4596 18.2785 17.4154 18.9227L20.6096 21.341C22.4454 19.6727 23.6396 17.1877 23.6396 14.0002Z" fill="#4285F4" />
+        </svg>
+      </a>
+      <a className="shrink-0 rounded-full bg-white p-1.5 outline outline-1 -outline-offset-1 outline-line transition-opacity hover:opacity-70" href="#twitter" onClick={(e) => e.preventDefault()}>
+        <svg width="1em" height="1em" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" aria-label="Twitter logo">
+          <path d="M15.7124 12.3123L22.4133 4.5H20.8254L15.0071 11.2833L10.3599 4.5H5L12.0274 14.7576L5 22.95H6.58799L12.7324 15.7866L17.6401 22.95H23L15.7121 12.3123H15.7124ZM13.5375 14.848L12.8255 13.8265L7.16017 5.69895H9.59922L14.1712 12.2582L14.8832 13.2796L20.8262 21.8056H18.3871L13.5375 14.8484V14.848Z" fill="black" />
+        </svg>
+      </a>
+      <a className="shrink-0 rounded-full bg-[#0077FF] p-1.5 transition-opacity hover:opacity-70" href="#vk" onClick={(e) => e.preventDefault()}>
+        <svg width="1em" height="1em" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 brightness-0 invert" aria-label="Logotipo de VK">
+          <path fillRule="evenodd" clipRule="evenodd" d="M14.4646 25H13.5486H13.5485C8.57479 25 6.0888 25 4.5444 23.4556C3 21.9112 3 19.4252 3 14.4647V14.4646V13.5354V13.5354C3 8.57392 3 6.0888 4.5444 4.54441C6.0888 3 8.5748 3 13.5486 3H14.4646C19.4375 3 21.9376 3 23.4688 4.54441C25 6.0888 25 8.57568 25 13.5354V14.4646V14.5897C25.0001 19.4671 25.0002 21.9242 23.4688 23.4556C21.9244 25 19.4375 25 14.4647 25H14.4646ZM6.71055 9.70059C6.82759 15.4197 9.83807 18.8614 14.7986 18.8614H15.0864V15.5895C16.8921 15.7726 18.2403 17.1207 18.7903 18.8614H21.3942C20.6876 16.2575 18.8554 14.8178 17.7167 14.2678C18.8554 13.5875 20.4649 11.9384 20.8442 9.70059H18.4761C17.9781 11.5195 16.4997 13.1687 15.0864 13.3253V9.70059H12.6778V16.048C11.2126 15.6846 9.30127 13.9017 9.22295 9.70059H6.71055Z" fill="#0077FF" />
+        </svg>
+      </a>
+      <a className="shrink-0 rounded-full bg-white p-1.5 outline outline-1 -outline-offset-1 outline-line transition-opacity hover:opacity-70" href="#apple" onClick={(e) => e.preventDefault()}>
+        <svg width="1em" height="1em" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" aria-label="Apple logo">
+          <path d="M15.5466 6.50691C16.0048 6.34924 16.463 6.04836 16.9212 5.60425C17.4367 5.07443 17.8161 4.50153 18.0594 3.88555C18.3027 3.26957 18.4243 2.70377 18.4243 2.18817V1.90905C18.3955 1.82289 18.381 1.7656 18.381 1.73718C18.381 1.72297 18.3774 1.70854 18.37 1.69387C18.3627 1.6792 18.359 1.66477 18.359 1.65056L18.3157 1.5L18.1652 1.54331C16.7191 1.87284 15.6882 2.48882 15.0724 3.39125C14.4423 4.27948 14.1202 5.33934 14.106 6.57084V6.74271L14.2565 6.7214C14.8151 6.66411 15.2446 6.59238 15.5452 6.50622L15.5466 6.50691ZM22.8492 17.5066C22.133 17.2916 21.4959 16.7831 20.9378 15.981C20.3792 15.1648 20.1 14.2481 20.1 13.2311C20.1 12.3003 20.3648 11.4551 20.8945 10.6957C21.1809 10.2805 21.6535 9.79351 22.3124 9.23482L22.4196 9.12757L22.3337 9.02033C21.8755 8.44743 21.4244 8.01065 20.9804 7.70999C20.1643 7.13709 19.2335 6.85775 18.1879 6.87196C17.5579 6.87196 16.8062 7.01518 15.9329 7.30163C15.1168 7.58808 14.5296 7.73131 14.1713 7.73131C13.8849 7.73131 13.3193 7.60229 12.4744 7.34425C11.5722 7.08622 10.8061 6.9572 10.176 6.9572C9.43148 6.9572 8.74418 7.11487 8.11415 7.43019C7.49833 7.74551 6.94712 8.21827 6.46051 8.84846C5.48684 10.1088 5 11.7201 5 13.6821C5 14.7422 5.15762 15.8092 5.47286 16.883C5.7881 17.9431 6.26074 19.0316 6.89076 20.1485C8.16501 22.3828 9.47523 23.5 10.8214 23.5C11.2654 23.5 11.8453 23.3568 12.561 23.0703C13.2341 22.7981 13.8139 22.662 14.3005 22.662C14.8302 22.662 15.4531 22.791 16.1693 23.049C16.9711 23.3355 17.5796 23.4787 17.9948 23.4787C19.1403 23.4787 20.2716 22.6264 21.3886 20.922C22.1048 19.8335 22.6274 18.7591 22.9564 17.6991L22.9997 17.5485L22.8492 17.5066Z" fill="black" />
+        </svg>
+      </a>
+    </div>
+  );
+}
+
 interface PackageItem {
   id: string;
   cant: number;
@@ -25,7 +104,7 @@ const SPECIAL_OFFERS: PackageItem[] = [
   {
     id: 's-semanal',
     cant: 100,
-    precio: 0.99,
+    precio: 1.99,
     nombre: 'Tarjeta Semanal',
     img: 'https://cdn-gop.garenanow.com/gop/app/0000/100/067/rebate/0000/000/002/logo.png',
   },
@@ -39,28 +118,28 @@ const SPECIAL_OFFERS: PackageItem[] = [
   {
     id: 's-mensual',
     cant: 500,
-    precio: 4.99,
+    precio: 9.99,
     nombre: 'Tarjeta Mensual',
     img: 'https://cdn-gop.garenanow.com/gop/app/0000/100/067/rebate/0000/081/041/logo.png',
   },
   {
     id: 's-rey',
     cant: 2500,
-    precio: 19.99,
-    nombre: 'Conjunto Rey Sinfonía',
+    precio: 4.99,
+    nombre: 'Conjunto Rey Sinfonía Explosiva',
     img: 'https://cdn-gop.garenanow.com/gop/app/0000/100/067/item/0710/037/026/es/logo.png',
   },
   {
     id: 's-reina',
     cant: 2500,
-    precio: 19.99,
-    nombre: 'Conjunto Reina Melodía',
+    precio: 4.99,
+    nombre: 'Conjunto Reina Melodía Explosiva',
     img: 'https://cdn-gop.garenanow.com/gop/app/0000/100/067/item/0710/037/027/es/logo.png',
   },
   {
     id: 's-pb',
     cant: 150,
-    precio: 1.99,
+    precio: 2.99,
     nombre: 'Tarjeta PB',
     img: 'https://cdn-gop.garenanow.com/gop/app/0000/100/067/item/0803/000/000/logo.png',
   },
@@ -77,7 +156,13 @@ function fmtMonto(v: number): string {
 }
 
 function calcBonus(cant: number): number {
-  return Math.floor(cant * 0.1);
+  const customBonuses: Record<number, number> = {
+    100: 15,
+    310: 62,
+    520: 130,
+    1060: 318,
+  };
+  return customBonuses[cant] ?? Math.floor(cant * 0.1);
 }
 
 function generateIdMov(): string {
@@ -160,7 +245,7 @@ export default function App() {
   });
 
   const [activeTab, setActiveTab] = useState<'compra' | 'canjear'>('compra');
-  const [selectedPkg, setSelectedPkg] = useState<PackageItem | null>(null);
+  const [selectedPkg, setSelectedPkg] = useState<PackageItem | null>(DIAMOND_PACKAGES[0]);
   const [popoverOpen, setPopoverOpen] = useState(false);
 
   const [screen, setScreen] = useState<ActiveScreen>('main');
@@ -169,6 +254,8 @@ export default function App() {
 
   const [showTicketsModal, setShowTicketsModal] = useState(false);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
+  const [showLoginModal, setShowLoginModal] = useState(false);
+  const [modalHistoryOpen, setModalHistoryOpen] = useState(false);
 
   const [selectedRegion, setSelectedRegion] = useState<RegionItem>(
     REGIONS.find((r) => r.id === 'LATAM') || { id: 'LATAM', name: 'Resto de LATAM' }
@@ -208,14 +295,16 @@ export default function App() {
 
   const idInputRef = useRef<HTMLInputElement>(null);
   const historyContainerRef = useRef<HTMLDivElement>(null);
+  const modalHistoryRef = useRef<HTMLDivElement>(null);
   const popoverPanelRef = useRef<HTMLDivElement>(null);
   const popoverBtnRef = useRef<HTMLButtonElement>(null);
   const ownerHoldTimerRef = useRef<number | null>(null);
 
-  const bonus = selectedPkg ? calcBonus(selectedPkg.cant) : 31;
-  const baseCant = selectedPkg ? selectedPkg.cant : 310;
+  const bonus = selectedPkg ? calcBonus(selectedPkg.cant) : calcBonus(DIAMOND_PACKAGES[0].cant);
+  const baseCant = selectedPkg ? selectedPkg.cant : DIAMOND_PACKAGES[0].cant;
   const totalDiamantes = baseCant + bonus;
-  const precioActual = selectedPkg ? selectedPkg.precio : 4.99;
+  const precioActual = selectedPkg ? selectedPkg.precio : DIAMOND_PACKAGES[0].precio;
+  const isSpecialOffer = Boolean(selectedPkg?.nombre);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -279,10 +368,17 @@ export default function App() {
       ) {
         setHistoryOpen(false);
       }
+      if (
+        modalHistoryOpen &&
+        modalHistoryRef.current &&
+        !modalHistoryRef.current.contains(target)
+      ) {
+        setModalHistoryOpen(false);
+      }
     };
     document.addEventListener('click', handleDocClick);
     return () => document.removeEventListener('click', handleDocClick);
-  }, [popoverOpen, historyOpen]);
+  }, [popoverOpen, historyOpen, modalHistoryOpen]);
 
   const saveRecentPlayer = (id: string, nickname: string) => {
     const cleanNick = nickname.trim() || 'ID verificado';
@@ -310,7 +406,26 @@ export default function App() {
   };
 
   const handlePlayerIdChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setPlayerId(e.target.value);
+    const digitsOnly = e.target.value.replace(/\D/g, '');
+    setPlayerId(digitsOnly);
+    setEstadoMsg(null);
+    setIdValido(false);
+    setVerifiedNickname(null);
+    if (verifiedId) {
+      setVerifiedId('');
+      setChannelHighlighted(false);
+    }
+  };
+
+  const handlePlayerIdPaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
+    const pasted = e.clipboardData.getData('text');
+    const digitsOnly = pasted.replace(/\D/g, '');
+    e.preventDefault();
+    const input = e.currentTarget;
+    const start = input.selectionStart ?? playerId.length;
+    const end = input.selectionEnd ?? playerId.length;
+    const nextValue = (playerId.slice(0, start) + digitsOnly + playerId.slice(end)).replace(/\D/g, '');
+    setPlayerId(nextValue);
     setEstadoMsg(null);
     setIdValido(false);
     setVerifiedNickname(null);
@@ -326,9 +441,9 @@ export default function App() {
   };
 
   const verifyPlayerId = async (targetUid?: string) => {
-    const v = (targetUid ?? playerId).trim();
-    if (!v || v.length < 5 || isNaN(Number(v))) {
-      setEstadoMsg({ text: '❌ Ingrese un ID numérico válido', type: 'invalido' });
+    const v = (targetUid ?? playerId).replace(/\D/g, '').trim();
+    if (!v || v.length < 5) {
+      setEstadoMsg({ text: 'ID de jugador inválido', type: 'invalido' });
       return;
     }
 
@@ -336,46 +451,90 @@ export default function App() {
     setIsVerifying(true);
     setEstadoMsg(null);
 
+    const serverCode = mapRegionToServer(selectedRegion.id);
+    const retryDelays = [500, 1000];
+    let lastError = '';
+    let lastStatus = 0;
+
     try {
-      const serverCode = mapRegionToServer(selectedRegion.id);
-      const res = await fetch(
-        `/api/player?uid=${encodeURIComponent(v)}&server=${encodeURIComponent(serverCode)}`
-      );
-      const data = (await res.json()) as {
-        configured?: boolean;
-        nickname?: string | null;
-        error?: string;
-      };
+      for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
+        try {
+          const res = await fetch(
+            `/api/player?uid=${encodeURIComponent(v)}&server=${encodeURIComponent(serverCode)}`
+          );
+          lastStatus = res.status;
+          const data = (await res.json().catch(() => null)) as {
+            configured?: boolean;
+            nickname?: string | null;
+            error?: string;
+          } | null;
 
-      if (data.configured && (!res.ok || !data.nickname)) {
-        setIdValido(false);
-        setVerifiedNickname(null);
-        const isBusy =
-          res.status === 429 ||
-          /busy|wait|rate|limit|too many|try again|espera|segundos/i.test(data.error || '');
-        setEstadoMsg({
-          text: isBusy
-            ? '⏳ Servidor ocupado, intenta de nuevo en unos segundos'
-            : '❌ No se encontró el apodo del jugador',
-          type: 'invalido',
-        });
-        return;
+          if (res.ok && data?.nickname && data.nickname.trim()) {
+            const realNick = data.nickname.trim();
+            setIdValido(true);
+            setVerifiedId(v);
+            setVerifiedNickname(realNick);
+            saveRecentPlayer(v, realNick);
+            setChannelHighlighted(true);
+            setShowLoginModal(false);
+            setModalHistoryOpen(false);
+            setShowTicketsModal(true);
+            return;
+          }
+
+          lastError = data?.error || '';
+          if (res.status === 404) {
+            break;
+          }
+
+          const shouldRetry =
+            attempt < retryDelays.length &&
+            (!data || res.status === 429 || res.status >= 500 || !res.ok);
+
+          if (shouldRetry) {
+            await new Promise((resolve) => setTimeout(resolve, retryDelays[attempt]));
+            continue;
+          }
+          break;
+        } catch {
+          lastStatus = 0;
+          lastError = 'network';
+          if (attempt < retryDelays.length) {
+            await new Promise((resolve) => setTimeout(resolve, retryDelays[attempt]));
+            continue;
+          }
+        }
       }
 
-      setIdValido(true);
-      setVerifiedId(v);
-      setVerifiedNickname(data.nickname || null);
-      if (data.nickname) {
-        saveRecentPlayer(v, data.nickname);
+      // If network/server was temporarily unreachable, reuse cached nickname for this exact UID if available
+      if (lastStatus !== 404) {
+        const cachedMatch = recentPlayers.find((p) => p.id === v && p.nickname && p.nickname !== 'ID verificado');
+        if (cachedMatch) {
+          setIdValido(true);
+          setVerifiedId(v);
+          setVerifiedNickname(cachedMatch.nickname);
+          setChannelHighlighted(true);
+          setShowLoginModal(false);
+          setModalHistoryOpen(false);
+          setShowTicketsModal(true);
+          return;
+        }
       }
-      setChannelHighlighted(true);
-      setShowTicketsModal(true);
-    } catch {
-      setIdValido(true);
-      setVerifiedId(v);
+
+      setIdValido(false);
       setVerifiedNickname(null);
-      setChannelHighlighted(true);
-      setShowTicketsModal(true);
+      const isBusy =
+        lastStatus === 429 ||
+        /busy|wait|rate|limit|too many|try again|espera|segundos/i.test(lastError);
+      const isNetworkErr = lastStatus === 0 || lastStatus >= 500;
+      setEstadoMsg({
+        text: isBusy
+          ? 'Servidor ocupado, intenta de nuevo en unos segundos'
+          : isNetworkErr
+            ? 'Error de conexión al consultar el ID. Intenta de nuevo.'
+            : 'ID de jugador inválido',
+        type: 'invalido',
+      });
     } finally {
       setIsVerifying(false);
     }
@@ -388,6 +547,7 @@ export default function App() {
   const handleSelectHistoryPlayer = (item: RecentPlayer) => {
     setPlayerId(item.id);
     setHistoryOpen(false);
+    setModalHistoryOpen(false);
     verifyPlayerId(item.id);
   };
 
@@ -398,20 +558,22 @@ export default function App() {
     setEstadoMsg(null);
     setPlayerId('');
     setIdValido(false);
-    setSelectedPkg(null);
-    setChannelHighlighted(false);
+    setSelectedPkg(DIAMOND_PACKAGES[0]);
+    setChannelHighlighted(true);
     setPopoverOpen(false);
   };
 
   const handleSelectPackage = (pkg: PackageItem) => {
     setSelectedPkg(pkg);
+    if (pkg.nombre) {
+      setPopoverOpen(false);
+    }
   };
 
   const handleBuyNow = () => {
     if (!idValido) {
-      idInputRef.current?.focus();
-      idInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      setEstadoMsg({ text: '⚠ Primero verifica tu ID', type: 'invalido' });
+      setHistoryOpen(false);
+      setShowLoginModal(true);
       return;
     }
     if (!selectedPkg) return;
@@ -461,7 +623,6 @@ export default function App() {
 
   const handleReturnHome = () => {
     setScreen('main');
-    setSelectedPkg(null);
     window.scrollTo(0, 0);
   };
 
@@ -492,8 +653,8 @@ export default function App() {
                 className="h-6 w-auto object-contain sm:h-7"
               />
             </div>
-            <span className="mx-2 h-4 w-px shrink-0 bg-[#2f2f3b] sm:mx-3" />
-            <span className="truncate text-xs font-normal text-white sm:text-[15px]">
+            <span className="mx-2 h-6 w-px shrink-0 bg-[#3a3a45] sm:mx-3 sm:h-4" />
+            <span className="max-w-[125px] text-[12px] font-normal leading-[1.2] text-white sm:max-w-none sm:whitespace-nowrap sm:text-[15px]">
               {selectedLang === 'EN' ? 'Official Topup Center' : 'Centro Oficial de Recargas'}
             </span>
           </div>
@@ -615,9 +776,26 @@ export default function App() {
           })()}
 
           <div className="seleccionar-juego">
+            <div className="pointer-events-none absolute inset-x-0 top-0 z-[1] h-[26px] overflow-hidden">
+              <svg
+                viewBox="0 0 1440 26"
+                preserveAspectRatio="none"
+                className="h-full w-full"
+                aria-hidden="true"
+              >
+                <path
+                  d="M0 0 H1440 V26 H744 L722 6 H0 Z"
+                  fill="#2a2b48"
+                />
+                <path
+                  d="M0 0 H725 L746 21 H1440 V26 H744 L722 6 H0 Z"
+                  fill="rgba(255,255,255,0.035)"
+                />
+              </svg>
+            </div>
             <div className="seleccionar-juego-inner">
               <div className="seleccionar-juego-header">
-                <h2 className="texto-seccion-juego">Selección de juego</h2>
+                <h2 className="texto-seccion-juego">Selección de Juego</h2>
               </div>
               <div className="juegos-grid">
                 {[
@@ -648,13 +826,13 @@ export default function App() {
                       <div className="juego-icono-wrap">
                         <img src={game.img} alt={game.name} className="juego-icono" />
                         {isSelected && (
-                          <div className="pointer-events-none absolute left-0 top-0 h-8 w-8">
+                          <div className="pointer-events-none absolute left-0 top-0 h-9 w-9">
                             <svg viewBox="0 0 36 36" className="h-full w-full">
-                              <path d="M0 0H36L0 36V0Z" fill="#e53e3e" />
+                              <path d="M0 0H36L0 36V0Z" fill="#f0382e" />
                               <path
-                                d="M7.5 13.5L10.5 16.5L17 10"
+                                d="M6.5 12.5L9.8 15.8L16.5 9"
                                 stroke="#ffffff"
-                                strokeWidth="2.8"
+                                strokeWidth="3"
                                 strokeLinecap="round"
                                 strokeLinejoin="round"
                                 fill="none"
@@ -768,24 +946,7 @@ export default function App() {
               {!verifiedId ? (
                 <div id="vista-ingreso-default">
                   <div className="mb-3 flex items-center gap-2 text-lg/none text-text-title md:text-xl/none">
-                    <div className="grid items-center" data-marker="true">
-                      <svg
-                        width="1em"
-                        height="1em"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        xmlns="http://www.w3.org/2000/svg"
-                        className="col-start-1 row-start-1 text-2xl text-[#e53e3e]"
-                      >
-                        <path
-                          d="M0 3C0 1.34315 1.34315 0 3 0H21C22.6569 0 24 1.34315 24 3V15.7574C24 16.553 23.6839 17.3161 23.1213 17.8787L17.8787 23.1213C17.3161 23.6839 16.553 24 15.7574 24H3C1.34315 24 0 22.6569 0 21V3Z"
-                          fill="currentColor"
-                        />
-                      </svg>
-                      <div className="col-start-1 row-start-1 text-center text-sm/none font-semibold text-white">
-                        1
-                      </div>
-                    </div>
+                    <StepBadge num={1} />
                     <h2 className="font-medium">Ingresar</h2>
                   </div>
 
@@ -799,7 +960,7 @@ export default function App() {
                         }}
                       >
                         <label
-                          className="mb-2 flex items-center gap-1 text-[15px]/4 font-normal text-text-title"
+                          className="mb-2 flex items-center gap-1 text-[15px]/4 font-medium text-text-title"
                           htmlFor="player-id"
                         >
                           ID de jugador
@@ -808,28 +969,7 @@ export default function App() {
                             className="rounded-full text-sm outline-none transition-opacity hover:opacity-70"
                             aria-label="Ayuda ID de jugador"
                           >
-                            <svg
-                              width="1em"
-                              height="1em"
-                              viewBox="0 0 14 14"
-                              fill="none"
-                              xmlns="http://www.w3.org/2000/svg"
-                            >
-                              <path
-                                d="M4.8999 5.39848C4.89981 4.44579 5.67209 3.67344 6.62478 3.67344H7.37471C8.33038 3.67344 9.09977 4.45392 9.09971 5.40371C9.09967 6.05546 8.73195 6.65677 8.14619 6.94967L7.57416 7.23571C7.49793 7.27382 7.44978 7.35173 7.44978 7.43695V7.49844C7.44978 7.78839 7.21473 8.02344 6.92478 8.02344C6.63483 8.02344 6.39978 7.78839 6.39978 7.49844V7.43695C6.39978 6.95403 6.67262 6.51255 7.10456 6.29657L7.6766 6.01053C7.90385 5.8969 8.0497 5.66087 8.04971 5.40365C8.04973 5.0279 7.74459 4.72344 7.37471 4.72344H6.62478C6.25203 4.72344 5.94987 5.02563 5.9499 5.39838C5.94993 5.68833 5.7149 5.9234 5.42495 5.92343C5.135 5.92346 4.89993 5.68843 4.8999 5.39848Z"
-                                fill="currentColor"
-                              />
-                              <path
-                                d="M6.9999 10.1484C7.3865 10.1484 7.6999 9.83504 7.6999 9.44844C7.6999 9.06184 7.3865 8.74844 6.9999 8.74844C6.6133 8.74844 6.2999 9.06184 6.2999 9.44844C6.2999 9.83504 6.6133 10.1484 6.9999 10.1484Z"
-                                fill="currentColor"
-                              />
-                              <path
-                                fillRule="evenodd"
-                                clipRule="evenodd"
-                                d="M0.524902 6.99844C0.524902 3.42239 3.42386 0.523438 6.9999 0.523438C10.5759 0.523438 13.4749 3.42239 13.4749 6.99844C13.4749 10.5745 10.5759 13.4734 6.9999 13.4734C3.42386 13.4734 0.524902 10.5745 0.524902 6.99844ZM6.9999 1.57344C4.00376 1.57344 1.5749 4.00229 1.5749 6.99844C1.5749 9.99458 4.00376 12.4234 6.9999 12.4234C9.99605 12.4234 12.4249 9.99458 12.4249 6.99844C12.4249 4.00229 9.99605 1.57344 6.9999 1.57344Z"
-                                fill="currentColor"
-                              />
-                            </svg>
+                            <QuestionIcon />
                           </button>
                         </label>
 
@@ -839,12 +979,18 @@ export default function App() {
                               <input
                                 ref={idInputRef}
                                 id="player-id"
-                                className="form-input h-full w-full rounded-l-md border-none bg-bg-unselected px-4 text-white shadow-none outline-none ltr:pr-[46px] rtl:pl-[46px]"
+                                className={`form-input h-full w-full rounded-l-md border border-r-0 bg-bg-unselected px-4 text-[16px] font-medium tracking-[0.015em] text-[#d7d7d9] placeholder:font-normal placeholder:text-[#9c9ca6] shadow-none outline-none ltr:pr-[46px] rtl:pl-[46px] ${
+                                  estadoMsg?.type === 'invalido'
+                                    ? 'border-[#e4372e]'
+                                    : 'border-[#3f3f4e]'
+                                }`}
                                 type="text"
+                                inputMode="numeric"
                                 autoComplete="off"
                                 placeholder="Introduce el ID del jugador aquí."
                                 value={playerId}
                                 onChange={handlePlayerIdChange}
+                                onPaste={handlePlayerIdPaste}
                               />
                               <button
                                 className="absolute end-4 top-1/2 block -translate-y-1/2 cursor-pointer text-lg text-text-secondary transition-all hover:opacity-70"
@@ -869,6 +1015,82 @@ export default function App() {
                                   />
                                 </svg>
                               </button>
+
+                              {historyOpen && (
+                                <div
+                                  id="historial-ids-dropdown"
+                                  className="absolute left-0 right-0 top-full z-30 mt-2 overflow-hidden rounded-lg border border-[#3a3a45]/80 bg-[#25252f] shadow-2xl"
+                                >
+                                  {recentPlayers.length === 0 ? (
+                                    <div className="px-4 py-4 text-center text-xs text-text-secondary">
+                                      No hay consultas recientes todavía.
+                                    </div>
+                                  ) : (
+                                    <div className="divide-y divide-[#333340]/70 py-1">
+                                      {recentPlayers.slice(0, 3).map((item) => (
+                                        <div
+                                          key={item.id}
+                                          role="button"
+                                          tabIndex={0}
+                                          onClick={() => handleSelectHistoryPlayer(item)}
+                                          onKeyDown={(e) => {
+                                            if (e.key === 'Enter' || e.key === ' ') {
+                                              e.preventDefault();
+                                              handleSelectHistoryPlayer(item);
+                                            }
+                                          }}
+                                          className="flex cursor-pointer items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-white/5"
+                                        >
+                                          <div className="flex min-w-0 items-center gap-3.5">
+                                            <img
+                                              src={ICONO_FF}
+                                              alt="Free Fire"
+                                              className="h-11 w-11 shrink-0 rounded-full object-cover"
+                                            />
+                                            <div className="min-w-0 text-left">
+                                              <div className="text-[14px] font-semibold leading-snug text-white">
+                                                Nombre de usuario:
+                                              </div>
+                                              <div className="truncate text-[14px] font-semibold leading-snug text-white">
+                                                {item.nickname}
+                                              </div>
+                                              <div className="mt-0.5 text-xs text-[#b0b0b8]">
+                                                ID de jugador: {item.id}
+                                              </div>
+                                            </div>
+                                          </div>
+                                          <button
+                                            type="button"
+                                            aria-label={`Eliminar ${item.id}`}
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              handleDeleteHistoryItem(item.id);
+                                            }}
+                                            className="shrink-0 cursor-pointer rounded p-1.5 text-[#8e8e9c] transition-colors hover:text-[#e53e3e]"
+                                          >
+                                            <svg
+                                              width="18"
+                                              height="18"
+                                              viewBox="0 0 24 24"
+                                              fill="none"
+                                              stroke="currentColor"
+                                              strokeWidth="1.8"
+                                              strokeLinecap="round"
+                                              strokeLinejoin="round"
+                                            >
+                                              <polyline points="3 6 5 6 21 6" />
+                                              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                                              <path d="M10 11v6" />
+                                              <path d="M14 11v6" />
+                                              <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+                                            </svg>
+                                          </button>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  )}
+                                </div>
+                              )}
                             </div>
                             <button
                               id="btn-verificar"
@@ -880,81 +1102,10 @@ export default function App() {
                               {isVerifying ? 'Verificando...' : 'Iniciar Sesión'}
                             </button>
                           </div>
-
-                          {historyOpen && (
-                            <div
-                              id="historial-ids-dropdown"
-                              className="absolute left-0 right-0 top-full z-30 mt-2 overflow-hidden rounded-lg border border-[#3a3a45]/80 bg-[#25252f] shadow-2xl"
-                            >
-                              {recentPlayers.length === 0 ? (
-                                <div className="px-4 py-4 text-center text-xs text-text-secondary">
-                                  No hay consultas recientes todavía.
-                                </div>
-                              ) : (
-                                <div className="divide-y divide-[#333340]/70 py-1">
-                                  {recentPlayers.slice(0, 3).map((item) => (
-                                    <div
-                                      key={item.id}
-                                      role="button"
-                                      tabIndex={0}
-                                      onClick={() => handleSelectHistoryPlayer(item)}
-                                      onKeyDown={(e) => {
-                                        if (e.key === 'Enter' || e.key === ' ') {
-                                          e.preventDefault();
-                                          handleSelectHistoryPlayer(item);
-                                        }
-                                      }}
-                                      className="flex cursor-pointer items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-white/5"
-                                    >
-                                      <div className="flex min-w-0 items-center gap-3.5">
-                                        <img
-                                          src={ICONO_FF}
-                                          alt="Free Fire"
-                                          className="h-11 w-11 shrink-0 rounded-full object-cover"
-                                        />
-                                        <div className="min-w-0 text-left">
-                                          <div className="text-[15px] font-semibold leading-snug text-white">
-                                            Nombre de usuario:
-                                          </div>
-                                          <div className="truncate text-[15px] font-semibold leading-snug text-white">
-                                            {item.nickname}
-                                          </div>
-                                          <div className="mt-0.5 text-xs text-[#b0b0b8]">
-                                            ID de jugador: {item.id}
-                                          </div>
-                                        </div>
-                                      </div>
-                                      <button
-                                        type="button"
-                                        aria-label={`Eliminar ${item.id}`}
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          handleDeleteHistoryItem(item.id);
-                                        }}
-                                        className="shrink-0 cursor-pointer rounded p-1.5 text-[#8e8e9c] transition-colors hover:text-[#e53e3e]"
-                                      >
-                                        <svg
-                                          width="18"
-                                          height="18"
-                                          viewBox="0 0 24 24"
-                                          fill="none"
-                                          stroke="currentColor"
-                                          strokeWidth="1.8"
-                                          strokeLinecap="round"
-                                          strokeLinejoin="round"
-                                        >
-                                          <polyline points="3 6 5 6 21 6" />
-                                          <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-                                          <path d="M10 11v6" />
-                                          <path d="M14 11v6" />
-                                          <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
-                                        </svg>
-                                      </button>
-                                    </div>
-                                  ))}
-                                </div>
-                              )}
-                            </div>
+                          {estadoMsg && (
+                            <p id="estado" className="mt-2 text-[13px] font-medium text-[#e4372e]">
+                              {estadoMsg.text}
+                            </p>
                           )}
                         </div>
                       </form>
@@ -962,127 +1113,12 @@ export default function App() {
 
                     <div id="contenedor-redes">
                       <div className="flex flex-col items-center justify-between gap-3 text-xs/normal text-text-secondary md:text-sm/[22px]">
-                        <div className="flex w-full items-center gap-2 text-center before:h-px before:grow before:bg-line after:h-px after:grow after:bg-line">
-                          O ingresa con una cuenta
+                        <div className="flex w-full items-center gap-3 text-center">
+                          <span className="h-px flex-1 bg-[#3d3d46]" />
+                          <span className="shrink-0">O ingresa con una cuenta</span>
+                          <span className="h-px flex-1 bg-[#3d3d46]" />
                         </div>
-                        <div className="flex items-center gap-4">
-                          <a
-                            className="shrink-0 rounded-full bg-[#006AFC] p-1.5 transition-opacity hover:opacity-70"
-                            href="#facebook"
-                            onClick={(e) => e.preventDefault()}
-                          >
-                            <svg
-                              width="1em"
-                              height="1em"
-                              viewBox="0 0 28 28"
-                              fill="none"
-                              xmlns="http://www.w3.org/2000/svg"
-                              className="h-5 w-5 brightness-0 invert"
-                              aria-label="Facebook logo"
-                            >
-                              <path
-                                fillRule="evenodd"
-                                clipRule="evenodd"
-                                d="M25 14.0672C25 7.95496 20.0751 3 14 3C7.92486 3 3 7.95496 3 14.0672C3 19.5912 7.02254 24.1697 12.2812 25V17.2663H9.48828V14.0672H12.2812V11.629C12.2812 8.85525 13.9235 7.32313 16.4361 7.32313C17.6396 7.32313 18.8984 7.53929 18.8984 7.53929V10.2629H17.5114C16.1449 10.2629 15.7188 11.116 15.7188 11.9912V14.0672H18.7695L18.2818 17.2663H15.7188V25C20.9775 24.1697 25 19.5912 25 14.0672Z"
-                                fill="#006AFC"
-                              />
-                            </svg>
-                          </a>
-                          <a
-                            className="shrink-0 rounded-full bg-white p-1.5 outline outline-1 -outline-offset-1 outline-line transition-opacity hover:opacity-70"
-                            href="#google"
-                            onClick={(e) => e.preventDefault()}
-                          >
-                            <svg
-                              width="1em"
-                              height="1em"
-                              viewBox="0 0 28 28"
-                              fill="none"
-                              xmlns="http://www.w3.org/2000/svg"
-                              className="h-5 w-5"
-                              aria-label="Google logo"
-                            >
-                              <path
-                                d="M8.18376 14.0001C8.18376 13.3651 8.29209 12.756 8.48376 12.1851L5.11876 9.66846C4.44268 11.0122 4.09159 12.4959 4.09376 14.0001C4.09376 15.5568 4.46209 17.0251 5.11709 18.3285L8.48043 15.8076C8.28432 15.2252 8.18412 14.6147 8.18376 14.0001Z"
-                                fill="#FBBC05"
-                              />
-                              <path
-                                d="M14.0922 8.22266C15.5005 8.22266 16.773 8.71099 17.773 9.51099L20.6822 6.66682C18.9097 5.15599 16.6372 4.22266 14.0922 4.22266C10.1405 4.22266 6.74385 6.43516 5.11719 9.66849L8.48385 12.1852C9.25885 9.88016 11.4689 8.22266 14.0922 8.22266Z"
-                                fill="#EA4335"
-                              />
-                              <path
-                                d="M14.0922 19.7774C11.468 19.7774 9.25802 18.1199 8.48219 15.8149L5.11719 18.3316C6.74302 21.5649 10.1397 23.7774 14.0922 23.7774C16.5305 23.7774 18.8589 22.9299 20.6072 21.3408L17.4122 18.9224C16.5114 19.4783 15.3764 19.7774 14.0914 19.7774"
-                                fill="#34A853"
-                              />
-                              <path
-                                d="M23.6396 14.0002C23.6396 13.4227 23.5479 12.8002 23.4121 12.2227H14.0938V16.0002H19.4571C19.1896 17.2885 18.4596 18.2785 17.4154 18.9227L20.6096 21.341C22.4454 19.6727 23.6396 17.1877 23.6396 14.0002Z"
-                                fill="#4285F4"
-                              />
-                            </svg>
-                          </a>
-                          <a
-                            className="shrink-0 rounded-full bg-white p-1.5 outline outline-1 -outline-offset-1 outline-line transition-opacity hover:opacity-70"
-                            href="#twitter"
-                            onClick={(e) => e.preventDefault()}
-                          >
-                            <svg
-                              width="1em"
-                              height="1em"
-                              viewBox="0 0 28 28"
-                              fill="none"
-                              xmlns="http://www.w3.org/2000/svg"
-                              className="h-5 w-5"
-                              aria-label="Twitter logo"
-                            >
-                              <path
-                                d="M15.7124 12.3123L22.4133 4.5H20.8254L15.0071 11.2833L10.3599 4.5H5L12.0274 14.7576L5 22.95H6.58799L12.7324 15.7866L17.6401 22.95H23L15.7121 12.3123H15.7124ZM13.5375 14.848L12.8255 13.8265L7.16017 5.69895H9.59922L14.1712 12.2582L14.8832 13.2796L20.8262 21.8056H18.3871L13.5375 14.8484V14.848Z"
-                                fill="black"
-                              />
-                            </svg>
-                          </a>
-                          <a
-                            className="shrink-0 rounded-full bg-[#0077FF] p-1.5 transition-opacity hover:opacity-70"
-                            href="#vk"
-                            onClick={(e) => e.preventDefault()}
-                          >
-                            <svg
-                              width="1em"
-                              height="1em"
-                              viewBox="0 0 28 28"
-                              fill="none"
-                              xmlns="http://www.w3.org/2000/svg"
-                              className="h-5 w-5 brightness-0 invert"
-                              aria-label="Logotipo de VK"
-                            >
-                              <path
-                                fillRule="evenodd"
-                                clipRule="evenodd"
-                                d="M14.4646 25H13.5486H13.5485C8.57479 25 6.0888 25 4.5444 23.4556C3 21.9112 3 19.4252 3 14.4647V14.4646V13.5354V13.5354C3 8.57392 3 6.0888 4.5444 4.54441C6.0888 3 8.5748 3 13.5486 3H14.4646C19.4375 3 21.9376 3 23.4688 4.54441C25 6.0888 25 8.57568 25 13.5354V14.4646V14.5897C25.0001 19.4671 25.0002 21.9242 23.4688 23.4556C21.9244 25 19.4375 25 14.4647 25H14.4646ZM6.71055 9.70059C6.82759 15.4197 9.83807 18.8614 14.7986 18.8614H15.0864V15.5895C16.8921 15.7726 18.2403 17.1207 18.7903 18.8614H21.3942C20.6876 16.2575 18.8554 14.8178 17.7167 14.2678C18.8554 13.5875 20.4649 11.9384 20.8442 9.70059H18.4761C17.9781 11.5195 16.4997 13.1687 15.0864 13.3253V9.70059H12.6778V16.048C11.2126 15.6846 9.30127 13.9017 9.22295 9.70059H6.71055Z"
-                                fill="#0077FF"
-                              />
-                            </svg>
-                          </a>
-                          <a
-                            className="shrink-0 rounded-full bg-white p-1.5 outline outline-1 -outline-offset-1 outline-line transition-opacity hover:opacity-70"
-                            href="#apple"
-                            onClick={(e) => e.preventDefault()}
-                          >
-                            <svg
-                              width="1em"
-                              height="1em"
-                              viewBox="0 0 28 28"
-                              fill="none"
-                              xmlns="http://www.w3.org/2000/svg"
-                              className="h-5 w-5"
-                              aria-label="Apple logo"
-                            >
-                              <path
-                                d="M15.5466 6.50691C16.0048 6.34924 16.463 6.04836 16.9212 5.60425C17.4367 5.07443 17.8161 4.50153 18.0594 3.88555C18.3027 3.26957 18.4243 2.70377 18.4243 2.18817V1.90905C18.3955 1.82289 18.381 1.7656 18.381 1.73718C18.381 1.72297 18.3774 1.70854 18.37 1.69387C18.3627 1.6792 18.359 1.66477 18.359 1.65056L18.3157 1.5L18.1652 1.54331C16.7191 1.87284 15.6882 2.48882 15.0724 3.39125C14.4423 4.27948 14.1202 5.33934 14.106 6.57084V6.74271L14.2565 6.7214C14.8151 6.66411 15.2446 6.59238 15.5452 6.50622L15.5466 6.50691ZM22.8492 17.5066C22.133 17.2916 21.4959 16.7831 20.9378 15.981C20.3792 15.1648 20.1 14.2481 20.1 13.2311C20.1 12.3003 20.3648 11.4551 20.8945 10.6957C21.1809 10.2805 21.6535 9.79351 22.3124 9.23482L22.4196 9.12757L22.3337 9.02033C21.8755 8.44743 21.4244 8.01065 20.9804 7.70999C20.1643 7.13709 19.2335 6.85775 18.1879 6.87196C17.5579 6.87196 16.8062 7.01518 15.9329 7.30163C15.1168 7.58808 14.5296 7.73131 14.1713 7.73131C13.8849 7.73131 13.3193 7.60229 12.4744 7.34425C11.5722 7.08622 10.8061 6.9572 10.176 6.9572C9.43148 6.9572 8.74418 7.11487 8.11415 7.43019C7.49833 7.74551 6.94712 8.21827 6.46051 8.84846C5.48684 10.1088 5 11.7201 5 13.6821C5 14.7422 5.15762 15.8092 5.47286 16.883C5.7881 17.9431 6.26074 19.0316 6.89076 20.1485C8.16501 22.3828 9.47523 23.5 10.8214 23.5C11.2654 23.5 11.8453 23.3568 12.561 23.0703C13.2341 22.7981 13.8139 22.662 14.3005 22.662C14.8302 22.662 15.4531 22.791 16.1693 23.049C16.9711 23.3355 17.5796 23.4787 17.9948 23.4787C19.1403 23.4787 20.2716 22.6264 21.3886 20.922C22.1048 19.8335 22.6274 18.7591 22.9564 17.6991L22.9997 17.5485L22.8492 17.5066Z"
-                                fill="black"
-                              />
-                            </svg>
-                          </a>
-                        </div>
+                        <SocialLoginIcons />
                       </div>
                     </div>
                   </div>
@@ -1091,24 +1127,7 @@ export default function App() {
                 <div id="vista-ingreso-verificado">
                   <div className="group w-full">
                     <div className="mb-3 flex items-center gap-2 text-lg/none text-text-title md:text-xl/none">
-                      <div className="grid items-center" data-marker="true">
-                        <svg
-                          width="1em"
-                          height="1em"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          xmlns="http://www.w3.org/2000/svg"
-                          className="col-start-1 row-start-1 text-2xl text-[#e53e3e]"
-                        >
-                          <path
-                            d="M0 3C0 1.34315 1.34315 0 3 0H21C22.6569 0 24 1.34315 24 3V15.7574C24 16.553 23.6839 17.3161 23.1213 17.8787L17.8787 23.1213C17.3161 23.6839 16.553 24 15.7574 24H3C1.34315 24 0 22.6569 0 21V3Z"
-                            fill="currentColor"
-                          />
-                        </svg>
-                        <div className="col-start-1 row-start-1 text-center text-sm/none font-semibold text-white">
-                          1
-                        </div>
-                      </div>
+                      <StepBadge num={1} />
                       <span className="font-medium">Cuenta</span>
 
                       <button
@@ -1137,20 +1156,20 @@ export default function App() {
                     </div>
 
                     <div>
-                      <div className="relative flex items-center rounded-md bg-bg-account p-3">
-                        <div className="me-3 h-9 w-9 shrink-0 overflow-hidden">
+                      <div className="relative flex items-center rounded-md bg-bg-account px-4 py-3">
+                        <div className="me-3.5 h-10 w-10 shrink-0 overflow-hidden rounded-full">
                           <img
-                            className="block h-full w-full object-contain"
+                            className="block h-full w-full object-cover"
                             src="https://cdn-gop.garenanow.com/gop/app/0000/100/067/icon.png"
-                            alt="Tiro libre"
+                            alt="Free Fire"
                           />
                         </div>
-                        <div className="flex-1">
-                          <div className="line-clamp-2 text-lg font-medium" id="nombre-verificado-texto">
-                            {verifiedNickname || 'ID verificado'}
+                        <div className="min-w-0 flex-1">
+                          <div className="line-clamp-2 text-[15px] font-bold leading-snug text-white md:text-base" id="nombre-verificado-texto">
+                            {verifiedNickname ? `Nombre de usuario: ${verifiedNickname}` : 'ID verificado'}
                           </div>
-                          <div className="mt-2 text-xs/none text-text-secondary">
-                            ID de jugador : <span id="id-verificado-texto" className="id-verificado">{verifiedId}</span>
+                          <div className="mt-1 text-xs/none text-text-secondary">
+                            ID de jugador: <span id="id-verificado-texto" className="id-verificado">{verifiedId}</span>
                           </div>
                         </div>
                       </div>
@@ -1158,18 +1177,12 @@ export default function App() {
                   </div>
                 </div>
               )}
-
-              {estadoMsg && (
-                <div id="estado" className={`estado-banner mt-4 ${estadoMsg.type}`}>
-                  {estadoMsg.text}
-                </div>
-              )}
             </div>
 
             <div className="paso">
               <div className="paso-header mb-[15px]">
                 <div className="paso-header-left">
-                  <div className="numero-paso">2</div>
+                  <StepBadge num={2} />
                   <h2 className="texto-paso">Monto de recarga</h2>
                 </div>
               </div>
@@ -1279,13 +1292,13 @@ export default function App() {
               </div>
             </div>
 
-            <div className="paso pb-28">
+            <div className="paso pb-10">
               <div className="flex flex-col" role="radiogroup">
                 <div
                   id="channel-section"
                   className="mb-3 flex scroll-mt-36 items-center gap-2 text-lg/none font-medium text-text-title md:text-xl/none"
                 >
-                  <div className="numero-paso-rojo">3</div>
+                  <StepBadge num={3} />
                   <div>Método de pago</div>
                 </div>
                 <div className="mb-4 text-xs/normal text-text-secondary">
@@ -1324,41 +1337,45 @@ export default function App() {
                           loading="lazy"
                         />
                       </div>
-                      <div className="flex w-full flex-col flex-wrap gap-x-0.5 gap-y-1 py-2 text-base/none font-medium tracking-tighter max-[370px]:text-sm/none sm:tracking-normal md:gap-y-2 md:py-3 md:text-lg/none">
-                        <div className="mb-1.5 flex flex-wrap gap-x-0.5 gap-y-1 whitespace-nowrap md:flex-col">
+                      <div className="flex w-full flex-col flex-wrap justify-center gap-x-0.5 gap-y-1 py-2 text-base/none font-medium tracking-tighter max-[370px]:text-sm/none sm:tracking-normal md:gap-y-2 md:py-3 md:text-lg/none">
+                        <div className={`flex flex-wrap gap-x-0.5 gap-y-1 whitespace-nowrap md:flex-col ${isSpecialOffer ? '' : 'mb-1.5'}`}>
                           <span className="inline-flex items-center" id="monto-paypal-num">
                             {fmt(precioActual)}
                           </span>
                         </div>
-                        <div className="flex flex-wrap gap-y-1 empty:hidden md:gap-y-2">
-                          <img
-                            className="me-1 h-3 w-3 object-contain md:h-4 md:w-4"
-                            src={URL_DIAMANTE}
-                            alt="Diamond"
-                          />
-                          <span className="me-1 text-xs/none md:text-base/none" id="lbl-base-paypal">
-                            {baseCant.toLocaleString('en-US')}
-                          </span>
-                          <span
-                            className="inline-flex items-center text-xs/none text-bonus md:text-base/none"
-                            id="lbl-bonus-paypal"
-                          >
-                            + {bonus.toLocaleString('en-US')}
-                          </span>
-                        </div>
-                      </div>
-                      <div className="absolute end-[3px] top-[3px] overflow-hidden rounded-[3px]">
-                        <div className="flex text-2xs/none font-bold uppercase">
-                          <div className="flex items-center gap-1 bg-bg-tag-promo p-0.5 pe-1 text-white">
+                        {!isSpecialOffer && (
+                          <div className="flex flex-wrap gap-y-1 empty:hidden md:gap-y-2">
                             <img
-                              className="h-3 w-3 rounded-sm bg-white object-contain p-0.5"
+                              className="me-1 h-3 w-3 object-contain md:h-4 md:w-4"
                               src={URL_DIAMANTE}
-                              alt="Promo"
+                              alt="Diamond"
                             />
-                            PROMO
+                            <span className="me-1 text-xs/none md:text-base/none" id="lbl-base-paypal">
+                              {baseCant.toLocaleString('en-US')}
+                            </span>
+                            <span
+                              className="inline-flex items-center text-xs/none text-bonus md:text-base/none"
+                              id="lbl-bonus-paypal"
+                            >
+                              + {bonus.toLocaleString('en-US')}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                      {!isSpecialOffer && (
+                        <div className="absolute end-[3px] top-[3px] overflow-hidden rounded-[3px]">
+                          <div className="flex text-2xs/none font-bold uppercase">
+                            <div className="flex items-center gap-1 bg-bg-tag-promo p-0.5 pe-1 text-white">
+                              <img
+                                className="h-3 w-3 rounded-sm bg-white object-contain p-0.5"
+                                src={URL_DIAMANTE}
+                                alt="Promo"
+                              />
+                              PROMO
+                            </div>
                           </div>
                         </div>
-                      </div>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -1366,121 +1383,151 @@ export default function App() {
             </div>
           </div>
           </div>
-        </div>
-      )}
 
-      {screen === 'main' && selectedPkg && (
-        <div className="sticky-comprar" id="sticky-comprar">
-          <div className="contenido-comprar">
-            <div className="mx-auto flex w-full max-w-full items-center justify-between gap-4 px-4 py-3">
-              <div className="flex flex-1 flex-col">
-                {popoverOpen && (
-                  <div
-                    ref={popoverPanelRef}
-                    id="headlessui-popover-panel-:r1k:"
-                    className="absolute bottom-full flex flex-col gap-3 border-t border-line/50 bg-bg-base p-4 max-md:inset-x-0 md:w-[390px] md:gap-4 md:rounded-lg md:border md:bg-bg-dropdown-panel md:shadow-[0_9px_28px_8px_rgba(0,0,0,0.05)]"
-                  >
-                    <div className="flex items-start justify-between gap-2 text-sm/[18px] font-bold text-text-title md:text-base/[22px]">
-                      <span className="shrink-0">Monto total</span>
-                      <span className="inline-flex items-center">
-                        <img className="me-1.5 h-4 w-4 object-contain" src={URL_DIAMANTE} alt="Diamond" />
-                        <span id="lbl-total-diamantes">{totalDiamantes.toLocaleString('en-US')}</span>
+          {selectedPkg && (
+            <div className="sticky-comprar" id="sticky-comprar">
+              <div className="contenido-comprar">
+                <div className="mx-auto flex w-full items-center justify-between gap-4 px-5 py-3.5">
+                  <div className="flex flex-1 flex-col">
+                    {!isSpecialOffer && popoverOpen && (
+                      <div
+                        ref={popoverPanelRef}
+                        id="headlessui-popover-panel-:r1k:"
+                        className="absolute bottom-full flex flex-col gap-3 border-t border-line/50 bg-bg-base p-4 max-md:inset-x-0 md:w-[390px] md:gap-4 md:rounded-lg md:border md:bg-bg-dropdown-panel md:shadow-[0_9px_28px_8px_rgba(0,0,0,0.05)]"
+                      >
+                        <div className="flex items-start justify-between gap-2 text-sm/[18px] font-bold text-text-title md:text-base/[22px]">
+                          <span className="shrink-0">Monto total</span>
+                          <span className="inline-flex items-center">
+                            <img className="me-1.5 h-4 w-4 object-contain" src={URL_DIAMANTE} alt="Diamond" />
+                            <span id="lbl-total-diamantes">{totalDiamantes.toLocaleString('en-US')}</span>
+                          </span>
+                        </div>
+                        <div>
+                          <ul className="flex flex-col gap-3 rounded-[5px] border border-line/50 bg-bg-panel p-3 text-xs/[14px] md:text-sm/[18px]">
+                            <li className="flex items-start justify-between gap-2">
+                              <div>Precio inicial</div>
+                              <div className="text-end font-medium">
+                                <div className="flex items-center gap-1">
+                                  <img className="h-3 w-3 shrink-0 object-contain" src={URL_DIAMANTE} alt="Diamond" />
+                                  <div id="lbl-base-paypal-resumen">{baseCant.toLocaleString('en-US')}</div>
+                                </div>
+                              </div>
+                            </li>
+                            <li className="flex items-start justify-between gap-2">
+                              <div>+ Bonus General</div>
+                              <div className="text-end font-medium">
+                                <div className="flex items-center gap-1">
+                                  <img className="h-3 w-3 shrink-0 object-contain" src={URL_DIAMANTE} alt="Diamond" />
+                                  <div id="lbl-total-bonus">{bonus.toLocaleString('en-US')}</div>
+                                </div>
+                              </div>
+                            </li>
+                          </ul>
+                        </div>
+                      </div>
+                    )}
+
+                    {isSpecialOffer ? (
+                      <div
+                        className="truncate text-sm/[18px] font-bold text-white md:text-base/[20px]"
+                        id="lbl-oferta-sticky"
+                      >
+                        {selectedPkg.nombre}
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap items-center gap-1 text-sm/[18px] font-bold md:flex-nowrap md:text-end md:text-base/[18px]">
+                        <img className="h-4 w-4 object-contain" src={URL_DIAMANTE} alt="Diamond" />
+                        <span dir="ltr" id="lbl-base-sticky">
+                          {baseCant.toLocaleString('en-US')}
+                        </span>
+                        <span className="whitespace-nowrap" id="lbl-bonus-sticky">
+                          + {bonus.toLocaleString('en-US')}
+                        </span>
+                        <button
+                          ref={popoverBtnRef}
+                          type="button"
+                          aria-expanded={popoverOpen}
+                          onClick={() => setPopoverOpen((o) => !o)}
+                          className="rounded-full bg-icon-bottom-bar text-lg transition-all hover:opacity-70"
+                          aria-label="Ver detalles"
+                        >
+                          <svg
+                            width="1em"
+                            height="1em"
+                            viewBox="0 0 18 18"
+                            fill="none"
+                            xmlns="http://www.w3.org/2000/svg"
+                            className={`text-icon transition-transform ${popoverOpen ? 'rotate-180' : ''}`}
+                          >
+                            <path
+                              d="M11.25 9.96484L9 7.71484L6.75 9.96484"
+                              stroke="currentColor"
+                              strokeWidth="2"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            />
+                          </svg>
+                        </button>
+                      </div>
+                    )}
+                    <div className="mt-2 flex items-center gap-1 text-sm/none empty:hidden md:text-end md:text-base/none">
+                      <span className="font-medium">Total:</span>
+                      <span className="flex items-center font-bold text-[#e53e3e]" id="valor-total">
+                        {fmt(precioActual)}
                       </span>
                     </div>
-                    <div>
-                      <ul className="flex flex-col gap-3 rounded-[5px] border border-line/50 bg-bg-panel p-3 text-xs/[14px] md:text-sm/[18px]">
-                        <li className="flex items-start justify-between gap-2">
-                          <div>Precio inicial</div>
-                          <div className="text-end font-medium">
-                            <div className="flex items-center gap-1">
-                              <img className="h-3 w-3 shrink-0 object-contain" src={URL_DIAMANTE} alt="Diamond" />
-                              <div id="lbl-base-paypal-resumen">{baseCant.toLocaleString('en-US')}</div>
-                            </div>
-                          </div>
-                        </li>
-                        <li className="flex items-start justify-between gap-2">
-                          <div>+ Bonus General</div>
-                          <div className="text-end font-medium">
-                            <div className="flex items-center gap-1">
-                              <img className="h-3 w-3 shrink-0 object-contain" src={URL_DIAMANTE} alt="Diamond" />
-                              <div id="lbl-total-bonus">{bonus.toLocaleString('en-US')}</div>
-                            </div>
-                          </div>
-                        </li>
-                      </ul>
-                    </div>
                   </div>
-                )}
 
-                <div className="flex flex-wrap items-center gap-1 text-sm/[18px] font-bold md:flex-nowrap md:text-end md:text-base/[18px]">
-                  <img className="h-4 w-4 object-contain" src={URL_DIAMANTE} alt="Diamond" />
-                  <span dir="ltr" id="lbl-base-sticky">
-                    {baseCant.toLocaleString('en-US')}
-                  </span>
-                  <span className="whitespace-nowrap" id="lbl-bonus-sticky">
-                    + {bonus.toLocaleString('en-US')}
-                  </span>
                   <button
-                    ref={popoverBtnRef}
+                    id="comprar-ahora-btn"
                     type="button"
-                    aria-expanded={popoverOpen}
-                    onClick={() => setPopoverOpen((o) => !o)}
-                    className="rounded-full bg-icon-bottom-bar text-lg transition-all hover:opacity-70"
-                    aria-label="Ver detalles"
+                    disabled={isBuyingDelay}
+                    onClick={handleBuyNow}
+                    className={`inline-flex h-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border-none bg-primary-red px-6 py-1 text-center text-base font-bold leading-none text-white transition-colors hover:bg-primary-red-hover ${
+                      isBuyingDelay ? 'pointer-events-none opacity-70' : ''
+                    }`}
                   >
-                    <svg
-                      width="1em"
-                      height="1em"
-                      viewBox="0 0 18 18"
-                      fill="none"
-                      xmlns="http://www.w3.org/2000/svg"
-                      className={`text-icon transition-transform ${popoverOpen ? 'rotate-180' : ''}`}
-                    >
-                      <path
-                        d="M11.25 9.96484L9 7.71484L6.75 9.96484"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
+                    <span className="h-[18px] w-[18px] text-lg">
+                      <svg width="1em" height="1em" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path
+                          d="M54.125 34.1211C55.2966 32.9495 55.2966 31.05 54.125 29.8784C52.9534 28.7069 51.0539 28.7069 49.8823 29.8784L38.0037 41.7571L32.125 35.8784C30.9534 34.7069 29.0539 34.7069 27.8823 35.8784C26.7108 37.05 26.7108 38.9495 27.8823 40.1211L35.8823 48.1211C37.0539 49.2926 38.9534 49.2926 40.125 48.1211L54.125 34.1211Z"
+                          fill="currentColor"
+                        />
+                        <path
+                          fillRule="evenodd"
+                          clipRule="evenodd"
+                          d="M43.4187 3.4715C41.2965 2.28554 38.711 2.28554 36.5889 3.4715L8.07673 19.4055C6.19794 20.4555 4.97252 22.4636 5.02506 24.7075C5.36979 39.43 10.1986 63.724 37.0183 76.9041C38.8951 77.8264 41.1125 77.8264 42.9893 76.9041C69.809 63.724 74.6377 39.43 74.9825 24.7075C75.035 22.4636 73.8096 20.4555 71.9308 19.4055L43.4187 3.4715ZM39.5159 8.7091C39.8191 8.53968 40.1885 8.53968 40.4916 8.7091L68.9826 24.6313C68.6493 38.3453 64.2154 59.7875 40.343 71.5192C40.135 71.6214 39.8725 71.6214 39.6646 71.5192C15.7921 59.7875 11.3583 38.3453 11.025 24.6313L39.5159 8.7091Z"
+                          fill="currentColor"
+                        />
+                      </svg>
+                    </span>
+                    Comprar ahora
                   </button>
                 </div>
-                <div className="mt-2 flex items-center gap-1 text-sm/none empty:hidden md:text-end md:text-base/none">
-                  <span className="font-medium">Total:</span>
-                  <span className="flex items-center font-bold text-[#e53e3e]" id="valor-total">
-                    {fmt(precioActual)}
-                  </span>
-                </div>
               </div>
-
-              <button
-                id="comprar-ahora-btn"
-                type="button"
-                disabled={isBuyingDelay}
-                onClick={handleBuyNow}
-                className={`inline-flex h-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border-none bg-primary-red px-5 py-1 text-center text-base font-bold leading-none text-white transition-colors hover:bg-primary-red-hover ${
-                  isBuyingDelay ? 'pointer-events-none opacity-70' : ''
-                }`}
-              >
-                <span className="h-[18px] w-[18px] text-lg">
-                  <svg width="1em" height="1em" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <path
-                      d="M54.125 34.1211C55.2966 32.9495 55.2966 31.05 54.125 29.8784C52.9534 28.7069 51.0539 28.7069 49.8823 29.8784L38.0037 41.7571L32.125 35.8784C30.9534 34.7069 29.0539 34.7069 27.8823 35.8784C26.7108 37.05 26.7108 38.9495 27.8823 40.1211L35.8823 48.1211C37.0539 49.2926 38.9534 49.2926 40.125 48.1211L54.125 34.1211Z"
-                      fill="currentColor"
-                    />
-                    <path
-                      fillRule="evenodd"
-                      clipRule="evenodd"
-                      d="M43.4187 3.4715C41.2965 2.28554 38.711 2.28554 36.5889 3.4715L8.07673 19.4055C6.19794 20.4555 4.97252 22.4636 5.02506 24.7075C5.36979 39.43 10.1986 63.724 37.0183 76.9041C38.8951 77.8264 41.1125 77.8264 42.9893 76.9041C69.809 63.724 74.6377 39.43 74.9825 24.7075C75.035 22.4636 73.8096 20.4555 71.9308 19.4055L43.4187 3.4715ZM39.5159 8.7091C39.8191 8.53968 40.1885 8.53968 40.4916 8.7091L68.9826 24.6313C68.6493 38.3453 64.2154 59.7875 40.343 71.5192C40.135 71.6214 39.8725 71.6214 39.6646 71.5192C15.7921 59.7875 11.3583 38.3453 11.025 24.6313L39.5159 8.7091Z"
-                      fill="currentColor"
-                    />
-                  </svg>
-                </span>
-                Comprar ahora
-              </button>
             </div>
-          </div>
+          )}
+
+          <footer className="w-full bg-[#1b1b25] px-4 pb-6 pt-5 text-center text-xs leading-relaxed text-[#9a9aa8]">
+            <div>© Garena Online. Todos los derechos reservados.</div>
+            <div className="mt-1.5 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1">
+              <a href="#preguntas" onClick={(e) => e.preventDefault()} className="text-[#9a9aa8] no-underline transition-colors hover:text-white">
+                Preguntas
+              </a>
+              <span className="text-[#4a4a55]">|</span>
+              <a href="#ayuda" onClick={(e) => e.preventDefault()} className="text-[#9a9aa8] no-underline transition-colors hover:text-white">
+                Help Center
+              </a>
+              <span className="text-[#4a4a55]">|</span>
+              <a href="#terminos" onClick={(e) => e.preventDefault()} className="text-[#9a9aa8] no-underline transition-colors hover:text-white">
+                Términos y Condiciones
+              </a>
+              <span className="text-[#4a4a55]">|</span>
+              <a href="#privacidad" onClick={(e) => e.preventDefault()} className="text-[#9a9aa8] no-underline transition-colors hover:text-white">
+                Política de privacidad
+              </a>
+            </div>
+          </footer>
         </div>
       )}
 
@@ -1551,30 +1598,41 @@ export default function App() {
               <h2 className="mb-5 mt-3 text-center text-[22px] font-bold text-white">Free Fire</h2>
 
               <div className="px-5 pb-5 sm:px-6">
-                <div className="mb-3 flex items-center justify-between text-[15px]">
-                  <span className="text-[#c8c8d4]">Monto total</span>
-                  <span className="flex items-center gap-1.5 font-medium text-white">
-                    <img src={URL_DIAMANTE} className="h-3.5 w-3.5 object-contain" alt="Diamond" />
-                    <span id="resumen-cant-total">{totalDiamantes.toLocaleString('en-US')}</span>
-                  </span>
-                </div>
+                {isSpecialOffer ? (
+                  <div className="mb-4 flex items-center justify-between gap-4 text-[15px]">
+                    <span className="shrink-0 text-[#c8c8d4]">Monto total</span>
+                    <span className="text-right font-semibold text-white" id="resumen-cant-total">
+                      {selectedPkg.nombre}
+                    </span>
+                  </div>
+                ) : (
+                  <>
+                    <div className="mb-3 flex items-center justify-between text-[15px]">
+                      <span className="text-[#c8c8d4]">Monto total</span>
+                      <span className="flex items-center gap-1.5 font-medium text-white">
+                        <img src={URL_DIAMANTE} className="h-3.5 w-3.5 object-contain" alt="Diamond" />
+                        <span id="resumen-cant-total">{totalDiamantes.toLocaleString('en-US')}</span>
+                      </span>
+                    </div>
 
-                <div className="mb-4 flex flex-col gap-2.5 rounded-lg border border-[#2d2d3a] bg-[#22222c] px-4 py-3 text-sm">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[#b8b8c4]">Precio inicial</span>
-                    <span className="flex items-center gap-1.5 text-white">
-                      <img src={URL_DIAMANTE} className="h-3.5 w-3.5 object-contain" alt="Diamond" />
-                      <span id="resumen-cant-inicial">{selectedPkg.cant.toLocaleString('en-US')}</span>
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-[#b8b8c4]">+ Bonus General</span>
-                    <span className="flex items-center gap-1.5 text-white">
-                      <img src={URL_DIAMANTE} className="h-3.5 w-3.5 object-contain" alt="Diamond" />
-                      <span id="resumen-bonus-resumen">{bonus.toLocaleString('en-US')}</span>
-                    </span>
-                  </div>
-                </div>
+                    <div className="mb-4 flex flex-col gap-2.5 rounded-lg border border-[#2d2d3a] bg-[#22222c] px-4 py-3 text-sm">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[#b8b8c4]">Precio inicial</span>
+                        <span className="flex items-center gap-1.5 text-white">
+                          <img src={URL_DIAMANTE} className="h-3.5 w-3.5 object-contain" alt="Diamond" />
+                          <span id="resumen-cant-inicial">{selectedPkg.cant.toLocaleString('en-US')}</span>
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-[#b8b8c4]">+ Bonus General</span>
+                        <span className="flex items-center gap-1.5 text-white">
+                          <img src={URL_DIAMANTE} className="h-3.5 w-3.5 object-contain" alt="Diamond" />
+                          <span id="resumen-bonus-resumen">{bonus.toLocaleString('en-US')}</span>
+                        </span>
+                      </div>
+                    </div>
+                  </>
+                )}
 
                 <div className="flex flex-col gap-3.5 text-[15px]">
                   <div className="flex items-center justify-between">
@@ -1871,65 +1929,76 @@ export default function App() {
             </div>
 
             <div className="flex w-full flex-col bg-slate-900 px-6 pb-9 pt-5">
-              <div className="flex w-full items-center justify-between text-lg text-slate-200">
-                <span>Monto total</span>
-                <span className="flex items-center gap-1.5 text-xl text-white">
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    viewBox="0 0 24 24"
-                    fill="#38bdf8"
-                    stroke="#0284c7"
-                    strokeWidth="1"
-                    className="h-5 w-5"
-                  >
-                    <path d="M6 3h12l4 6-10 13L2 9Z" />
-                    <path d="M11 3 8 9l4 13" />
-                    <path d="M13 3l3 6-4 13" />
-                    <path d="M2 9h20" />
-                  </svg>
-                  <span id="exito-cant">{totalDiamantes.toLocaleString('en-US')}</span>
-                </span>
-              </div>
-              <div className="mt-4 flex w-full flex-col gap-2 rounded-2xl border border-slate-700/80 bg-slate-800/80 p-4 text-base shadow-inner">
-                <div className="flex items-center justify-between text-base text-slate-100">
-                  <span>Precio inicial</span>
-                  <span className="flex items-center gap-1.5 text-base text-white">
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      viewBox="0 0 24 24"
-                      fill="#38bdf8"
-                      stroke="#0284c7"
-                      strokeWidth="1"
-                      className="h-4 w-4"
-                    >
-                      <path d="M6 3h12l4 6-10 13L2 9Z" />
-                      <path d="M11 3 8 9l4 13" />
-                      <path d="M13 3l3 6-4 13" />
-                      <path d="M2 9h20" />
-                    </svg>
-                    <span id="exito-cant-inicial">{selectedPkg.cant.toLocaleString('en-US')}</span>
+              {isSpecialOffer ? (
+                <div className="flex w-full items-center justify-between gap-4 text-lg text-slate-200">
+                  <span className="shrink-0">Monto total</span>
+                  <span id="exito-cant" className="text-right text-lg font-semibold text-white">
+                    {selectedPkg.nombre}
                   </span>
                 </div>
-                <div className="flex items-center justify-between text-base text-slate-100">
-                  <span>+ Bonificación general</span>
-                  <span className="flex items-center gap-1.5 text-base text-white">
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      viewBox="0 0 24 24"
-                      fill="#38bdf8"
-                      stroke="#0284c7"
-                      strokeWidth="1"
-                      className="h-4 w-4"
-                    >
-                      <path d="M6 3h12l4 6-10 13L2 9Z" />
-                      <path d="M11 3 8 9l4 13" />
-                      <path d="M13 3l3 6-4 13" />
-                      <path d="M2 9h20" />
-                    </svg>
-                    <span id="exito-bonus">{bonus.toLocaleString('en-US')}</span>
-                  </span>
-                </div>
-              </div>
+              ) : (
+                <>
+                  <div className="flex w-full items-center justify-between text-lg text-slate-200">
+                    <span>Monto total</span>
+                    <span className="flex items-center gap-1.5 text-xl text-white">
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        viewBox="0 0 24 24"
+                        fill="#38bdf8"
+                        stroke="#0284c7"
+                        strokeWidth="1"
+                        className="h-5 w-5"
+                      >
+                        <path d="M6 3h12l4 6-10 13L2 9Z" />
+                        <path d="M11 3 8 9l4 13" />
+                        <path d="M13 3l3 6-4 13" />
+                        <path d="M2 9h20" />
+                      </svg>
+                      <span id="exito-cant">{totalDiamantes.toLocaleString('en-US')}</span>
+                    </span>
+                  </div>
+                  <div className="mt-4 flex w-full flex-col gap-2 rounded-2xl border border-slate-700/80 bg-slate-800/80 p-4 text-base shadow-inner">
+                    <div className="flex items-center justify-between text-base text-slate-100">
+                      <span>Precio inicial</span>
+                      <span className="flex items-center gap-1.5 text-base text-white">
+                        <svg
+                          xmlns="http://www.w3.org/2000/svg"
+                          viewBox="0 0 24 24"
+                          fill="#38bdf8"
+                          stroke="#0284c7"
+                          strokeWidth="1"
+                          className="h-4 w-4"
+                        >
+                          <path d="M6 3h12l4 6-10 13L2 9Z" />
+                          <path d="M11 3 8 9l4 13" />
+                          <path d="M13 3l3 6-4 13" />
+                          <path d="M2 9h20" />
+                        </svg>
+                        <span id="exito-cant-inicial">{selectedPkg.cant.toLocaleString('en-US')}</span>
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between text-base text-slate-100">
+                      <span>+ Bonificación general</span>
+                      <span className="flex items-center gap-1.5 text-base text-white">
+                        <svg
+                          xmlns="http://www.w3.org/2000/svg"
+                          viewBox="0 0 24 24"
+                          fill="#38bdf8"
+                          stroke="#0284c7"
+                          strokeWidth="1"
+                          className="h-4 w-4"
+                        >
+                          <path d="M6 3h12l4 6-10 13L2 9Z" />
+                          <path d="M11 3 8 9l4 13" />
+                          <path d="M13 3l3 6-4 13" />
+                          <path d="M2 9h20" />
+                        </svg>
+                        <span id="exito-bonus">{bonus.toLocaleString('en-US')}</span>
+                      </span>
+                    </div>
+                  </div>
+                </>
+              )}
               <div className="mt-8 flex w-full flex-col gap-6 text-base tracking-wide text-slate-200">
                 <div className="flex items-center justify-between">
                   <span>Precio</span>
@@ -1987,16 +2056,193 @@ export default function App() {
         </div>
       )}
 
+      {showLoginModal && (
+        <div
+          id="modalIniciarSesion"
+          className="fixed inset-0 z-[100001] flex items-center justify-center bg-black/75 p-4"
+          onClick={() => {
+            setShowLoginModal(false);
+            setModalHistoryOpen(false);
+          }}
+        >
+          <div
+            className="relative w-full max-w-[390px] overflow-hidden rounded-xl bg-[#252531] shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="relative h-[116px] w-full overflow-hidden">
+              <img
+                src="https://assets.garena.com/gop/mshop/www/live/assets/FF-f997537d.jpg"
+                alt="Free Fire"
+                className="h-full w-full object-cover object-top"
+              />
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/15 via-transparent to-[#252531]" />
+              <button
+                type="button"
+                aria-label="Cerrar"
+                onClick={() => {
+                  setShowLoginModal(false);
+                  setModalHistoryOpen(false);
+                }}
+                className="absolute right-3 top-3 flex h-8 w-8 cursor-pointer items-center justify-center rounded-md bg-black/45 text-white transition-colors hover:bg-black/65"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+              </button>
+            </div>
+
+            <div className="relative z-10 -mt-12 flex items-start gap-4 px-6">
+              <img
+                src={ICONO_FF}
+                alt="Free Fire"
+                className="h-[74px] w-[74px] shrink-0 rounded-xl border-2 border-[#252531] object-cover shadow-lg"
+              />
+              <div className="pt-8">
+                <h2 className="text-[18px] font-bold leading-tight text-white">Free Fire</h2>
+                <p className="mt-1 text-[13px] leading-snug text-[#a8a8b3]">
+                  Inicia sesión para promociones adicionales
+                </p>
+              </div>
+            </div>
+
+            <div className="px-6 pb-6 pt-5">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleVerifyId();
+                }}
+              >
+                <label
+                  className="mb-2 flex items-center gap-1 text-[15px]/4 font-medium text-text-title"
+                  htmlFor="player-id-modal"
+                >
+                  ID de jugador
+                  <span className="inline-flex text-sm text-text-title/80">
+                    <QuestionIcon />
+                  </span>
+                </label>
+
+                <div ref={modalHistoryRef} className="relative">
+                  <input
+                    id="player-id-modal"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    placeholder="Introduce el ID del jugador aquí."
+                    value={playerId}
+                    onChange={handlePlayerIdChange}
+                    onPaste={handlePlayerIdPaste}
+                    className={`h-[46px] w-full rounded-md border bg-[#353542] px-4 pr-11 text-[16px] font-medium tracking-[0.015em] text-[#d7d7d9] placeholder:font-normal placeholder:text-[#9c9ca6] outline-none ${
+                      estadoMsg?.type === 'invalido' ? 'border-[#e4372e]' : 'border-[#3f3f4e]'
+                    }`}
+                  />
+                  <button
+                    type="button"
+                    aria-label="Historial de ID"
+                    onClick={() => setModalHistoryOpen((o) => !o)}
+                    className="absolute right-3.5 top-1/2 -translate-y-1/2 cursor-pointer text-lg text-text-secondary transition-opacity hover:opacity-70"
+                  >
+                    <svg
+                      width="1em"
+                      height="1em"
+                      viewBox="0 0 80 80"
+                      fill="none"
+                      xmlns="http://www.w3.org/2000/svg"
+                      className={`transition-transform duration-150 ${modalHistoryOpen ? 'rotate-180' : ''}`}
+                    >
+                      <path
+                        fillRule="evenodd"
+                        clipRule="evenodd"
+                        d="M17.1716 28.1716C18.7337 26.6095 21.2663 26.6095 22.8284 28.1716L40 45.3431L57.1716 28.1716C58.7337 26.6095 61.2663 26.6095 62.8284 28.1716C64.3905 29.7337 64.3905 32.2663 62.8284 33.8284L42.8284 53.8284C41.2663 55.3905 38.7337 55.3905 37.1716 53.8284L17.1716 33.8284C15.6095 32.2663 15.6095 29.7337 17.1716 28.1716Z"
+                        fill="currentColor"
+                      />
+                    </svg>
+                  </button>
+
+                  {modalHistoryOpen && (
+                    <div className="absolute left-0 right-0 top-full z-30 mt-2 overflow-hidden rounded-lg border border-[#3a3a45]/80 bg-[#1f1f28] shadow-2xl">
+                      {recentPlayers.length === 0 ? (
+                        <div className="px-4 py-3 text-center text-xs text-text-secondary">
+                          No hay consultas recientes todavía.
+                        </div>
+                      ) : (
+                        <div className="divide-y divide-[#333340]/70 py-1">
+                          {recentPlayers.slice(0, 3).map((item) => (
+                            <div
+                              key={item.id}
+                              role="button"
+                              tabIndex={0}
+                              onClick={() => handleSelectHistoryPlayer(item)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  handleSelectHistoryPlayer(item);
+                                }
+                              }}
+                              className="flex cursor-pointer items-center justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-white/5"
+                            >
+                              <div className="flex min-w-0 items-center gap-3">
+                                <img
+                                  src={ICONO_FF}
+                                  alt="Free Fire"
+                                  className="h-9 w-9 shrink-0 rounded-full object-cover"
+                                />
+                                <div className="min-w-0 text-left">
+                                  <div className="truncate text-[13px] font-semibold text-white">
+                                    {item.nickname}
+                                  </div>
+                                  <div className="text-[11px] text-[#b0b0b8]">
+                                    ID: {item.id}
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {estadoMsg && (
+                  <p className="mt-2 text-[13px] font-medium text-[#e4372e]">
+                    {estadoMsg.text}
+                  </p>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={isVerifying}
+                  className="mt-4 h-[46px] w-full cursor-pointer rounded-md border-none bg-[#e4372e] text-[15px] font-bold text-white transition-colors hover:bg-[#cf2f27] disabled:grayscale"
+                >
+                  {isVerifying ? 'Verificando...' : 'Iniciar Sesión'}
+                </button>
+              </form>
+
+              <div className="mt-5 flex flex-col items-center gap-3.5 text-xs text-text-secondary md:text-sm/[22px]">
+                <div className="flex w-full items-center gap-3 text-center">
+                  <span className="h-px flex-1 bg-[#3d3d46]" />
+                  <span className="shrink-0">O ingresa con una cuenta</span>
+                  <span className="h-px flex-1 bg-[#3d3d46]" />
+                </div>
+                <SocialLoginIcons />
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {showLogoutModal && (
         <div
           className="screen z-[100001] bg-black/75"
           id="modalConfirmarSalir"
         >
           <div className="grid h-full w-full place-items-center p-2">
-            <div className="relative flex w-80 flex-col gap-5 rounded-lg bg-bg-account p-6 text-center shadow-lg">
+            <div className="relative flex w-80 flex-col gap-5 rounded-lg bg-[#252531] p-6 text-center shadow-lg">
               <div className="flex flex-col gap-3">
-                <h2 className="text-base/none font-bold text-text-title">¿No es tu cuenta?</h2>
-                <p className="text-sm/[22px] text-text-secondary">
+                <h2 className="text-base/none font-bold text-[#d3d3d6]">¿No es tu cuenta?</h2>
+                <p className="text-sm/[22px] text-[#b7b5bb]">
                   Por favor cierra sesión e inicia sesión con una nueva cuenta
                 </p>
               </div>
@@ -2005,7 +2251,7 @@ export default function App() {
                   id="btn-cancelar-salir"
                   type="button"
                   onClick={() => setShowLogoutModal(false)}
-                  className="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-md border-none bg-bg-base px-5 py-1 text-center text-sm font-bold leading-none text-[#e53e3e] transition-colors hover:bg-bg-selected"
+                  className="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-md border border-[#e4372e] bg-[#1b1b25] px-5 py-1 text-center text-sm font-bold leading-none text-[#e4372e] transition-colors hover:bg-[#2a1f24]"
                 >
                   Cancelar
                 </button>
@@ -2013,7 +2259,7 @@ export default function App() {
                   id="btn-confirmar-salir"
                   type="button"
                   onClick={handleConfirmLogout}
-                  className="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-md border-none bg-primary-red px-5 py-1 text-center text-sm font-bold leading-none text-white transition-colors hover:bg-primary-red-hover"
+                  className="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-md border-none bg-[#e4372e] px-5 py-1 text-center text-sm font-bold leading-none text-white transition-colors hover:bg-[#cf2f27]"
                 >
                   Salir
                 </button>

@@ -1,4 +1,5 @@
 const SMILE_ONE_PLAYER_API = 'https://www.smile.one/mx/merchant/freefire/checkrole';
+const SMILE_ONE_BR_API = 'https://www.smile.one/br/merchant/freefire/checkrole';
 const DEFAULT_PUBLIC_PLAYER_API = 'https://auraffxserverinfocheckerapi.onrender.com/api/player?uid={UID}';
 const PLAYER_CACHE_TTL_MS = 30 * 60 * 1000;
 const PLAYER_CACHE_MAX_ENTRIES = 500;
@@ -145,42 +146,61 @@ export default async function handler(req: Request): Promise<Response> {
       body = JSON.stringify({ game: 'freefire', player_id: rawUid });
     }
 
-    const retryDelays = [1800, 2500];
+    const retryDelays = [900, 1800];
     let lastResult = { ok: false, status: 502, nickname: null as string | null, errMsg: null as string | null };
 
     for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
-      const upstream = await fetch(targetUrl, {
-        method,
-        headers,
-        body,
-        signal: AbortSignal.timeout(10000),
-      });
+      try {
+        const upstream = await fetch(targetUrl, {
+          method,
+          headers,
+          body,
+          signal: AbortSignal.timeout(10000),
+        });
 
-      const data = (await upstream.json().catch(() => null)) as Record<string, unknown> | null;
-      const nickname = upstream.ok ? extractNickname(data) : null;
-      const errMsg =
-        !nickname && data
-          ? (typeof data.error === 'string'
-              ? data.error
-              : typeof data.message === 'string'
-                ? data.message
-                : typeof data.info === 'string'
-                  ? data.info
-                  : null)
-          : null;
+        const data = (await upstream.json().catch(() => null)) as Record<string, unknown> | null;
+        const nickname = upstream.ok ? extractNickname(data) : null;
+        const errMsg =
+          !nickname && data
+            ? (typeof data.error === 'string'
+                ? data.error
+                : typeof data.message === 'string'
+                  ? data.message
+                  : typeof data.info === 'string'
+                    ? data.info
+                    : null)
+            : null;
 
-      lastResult = { ok: upstream.ok, status: upstream.status, nickname, errMsg };
+        lastResult = { ok: upstream.ok, status: upstream.status, nickname, errMsg };
 
-      if (nickname) {
-        return lastResult;
+        if (nickname) {
+          return lastResult;
+        }
+
+        const shouldRetry =
+          isBusyOrRateLimited(upstream.status, errMsg) ||
+          upstream.status >= 500 ||
+          (!data && upstream.ok);
+
+        if (attempt < retryDelays.length && shouldRetry) {
+          await delay(retryDelays[attempt]);
+          continue;
+        }
+
+        break;
+      } catch (err) {
+        lastResult = {
+          ok: false,
+          status: 502,
+          nickname: null,
+          errMsg: err instanceof Error ? err.message : 'Error de red',
+        };
+        if (attempt < retryDelays.length) {
+          await delay(retryDelays[attempt]);
+          continue;
+        }
+        break;
       }
-
-      if (attempt < retryDelays.length && isBusyOrRateLimited(upstream.status, errMsg)) {
-        await delay(retryDelays[attempt]);
-        continue;
-      }
-
-      break;
     }
 
     return lastResult;
@@ -188,8 +208,8 @@ export default async function handler(req: Request): Promise<Response> {
 
   try {
     const candidates = customUrl
-      ? [customUrl, SMILE_ONE_PLAYER_API, DEFAULT_PUBLIC_PLAYER_API]
-      : [SMILE_ONE_PLAYER_API, DEFAULT_PUBLIC_PLAYER_API];
+      ? [customUrl, SMILE_ONE_PLAYER_API, SMILE_ONE_BR_API, DEFAULT_PUBLIC_PLAYER_API]
+      : [SMILE_ONE_PLAYER_API, SMILE_ONE_BR_API, DEFAULT_PUBLIC_PLAYER_API];
     let lastErr = 'Jugador no encontrado';
     let foundNotFound = false;
     let rateLimited = false;
