@@ -313,6 +313,7 @@ export default function App() {
   const [ownerStrikeDraft, setOwnerStrikeDraft] = useState<boolean>(initialOwnerConfig.strike);
 
   const [promoCode, setPromoCode] = useState('');
+  const [paymentCancelled, setPaymentCancelled] = useState(false);
   const [txId, setTxId] = useState('00900000');
   const [txTime, setTxTime] = useState('20/7/2026, 16:01:54');
   const [copiedId, setCopiedId] = useState(false);
@@ -919,16 +920,24 @@ export default function App() {
     setTimeout(() => {
       setIsBuyingDelay(false);
       setPopoverOpen(false);
+      setPaymentCancelled(false);
       setScreen('resumen');
     }, 1500);
   };
 
   const handleContinuePayment = () => {
+    setPaymentCancelled(false);
     setScreen('loading-paypal');
     setTimeout(() => {
       setIsCompletingPay(false);
       setScreen('metodos');
     }, 1000);
+  };
+
+  const handleCancelPayment = () => {
+    if (isCompletingPay) return;
+    setPaymentCancelled(true);
+    setScreen('resumen');
   };
 
   const handleCompletePayment = () => {
@@ -2054,12 +2063,24 @@ export default function App() {
               </div>
 
               <div className="border-t border-[#2a2a35] px-5 py-5 sm:px-6">
+                {paymentCancelled && screen === 'resumen' && (
+                  <p
+                    id="mensaje-transaccion-cancelada"
+                    className="mb-3 text-sm font-medium text-[#ef4444]"
+                  >
+                    La nueva transacción fue cancelada
+                  </p>
+                )}
                 <button
                   id="btn-continuar-pago"
                   type="button"
                   disabled={screen === 'loading-exito'}
                   onClick={handleContinuePayment}
-                  className="flex min-h-[56px] w-full cursor-pointer items-center justify-center rounded-md border-none bg-[#ffc439] py-3.5 text-center text-xl font-black italic shadow-sm transition-colors hover:bg-[#f7b928] disabled:cursor-wait"
+                  className={`flex min-h-[56px] w-full cursor-pointer items-center justify-center rounded-md border-none bg-[#ffc439] py-3.5 text-center text-xl font-black italic shadow-sm transition-colors hover:bg-[#f7b928] disabled:cursor-wait ${
+                    paymentCancelled && screen === 'resumen'
+                      ? 'ring-2 ring-[#009cde] outline outline-2 outline-offset-2 outline-[#003087]'
+                      : ''
+                  }`}
                 >
                   {screen === 'loading-exito' ? (
                     <div className="spinner-paypal-yellow" aria-label="Cargando" />
@@ -2114,7 +2135,7 @@ export default function App() {
           id="pantalla-metodos"
           onClick={(e) => {
             if (e.target === e.currentTarget && !isCompletingPay) {
-              setScreen('resumen');
+              handleCancelPayment();
             }
           }}
         >
@@ -2122,13 +2143,13 @@ export default function App() {
             type="button"
             aria-label="Cerrar PayPal"
             disabled={isCompletingPay}
-            onClick={() => setScreen('resumen')}
+            onClick={handleCancelPayment}
             className="fixed right-6 top-6 z-[10003] hidden h-9 w-9 cursor-pointer items-center justify-center rounded-full text-2xl font-light text-white/90 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-40 md:flex"
           >
             ✕
           </button>
           <div className="modal-paypal-nuevo">
-            <div className="hidden select-none items-center justify-between bg-[#2b2b2b] px-3 py-2 text-[12px] text-[#e5e5e5] md:flex">
+            <div className="flex select-none items-center justify-between bg-[#2b2b2b] px-3 py-2 text-[12px] text-[#e5e5e5]">
               <div className="flex items-center gap-2">
                 <img
                   src="https://img.icons8.com/color/48/paypal.png"
@@ -2144,7 +2165,7 @@ export default function App() {
                   type="button"
                   aria-label="Cerrar"
                   disabled={isCompletingPay}
-                  onClick={() => setScreen('resumen')}
+                  onClick={handleCancelPayment}
                   className="cursor-pointer border-none bg-transparent px-1 text-[13px] leading-none text-[#cfcfcf] hover:text-white disabled:opacity-40"
                 >
                   ✕
@@ -2227,12 +2248,7 @@ export default function App() {
                 {isCompletingPay ? (
                   <div className="spinner-btn" />
                 ) : (
-                  <>
-                    <span>Pagar</span>
-                    <span id="pp-monto-btn" className="text-base font-normal md:hidden">
-                      | {fmtMonto(selectedPkg.precio)} USD
-                    </span>
-                  </>
+                  <span>Pagar</span>
                 )}
               </button>
             </div>
