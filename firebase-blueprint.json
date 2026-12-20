@@ -54,6 +54,21 @@
           "type": "integer",
           "description": "Total number of player ID lookups recorded for this user."
         },
+        "blocked": {
+          "type": "boolean",
+          "description": "Whether the developer has blocked this account."
+        },
+        "activeDeviceId": {
+          "type": "string",
+          "description": "Single bound device ID allowed to use this account (empty string = unbound).",
+          "maxLength": 64,
+          "pattern": "^([a-zA-Z0-9_\\-]{8,64})?$"
+        },
+        "activeDeviceLabel": {
+          "type": "string",
+          "description": "Human-readable label of the currently bound device.",
+          "maxLength": 80
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -107,6 +122,66 @@
       },
       "required": ["ownerId", "playerId", "nickname", "server", "createdAt"]
     },
+    "DeviceRecord": {
+      "title": "Device Record",
+      "description": "Registered browser/device seen for a user account with admin block status.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the user who signed in from this device.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "deviceId": {
+          "type": "string",
+          "description": "Persistent client device identifier.",
+          "minLength": 8,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "label": {
+          "type": "string",
+          "description": "Human-readable platform and browser label.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "platform": {
+          "type": "string",
+          "description": "Detected operating system or platform.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "screen": {
+          "type": "string",
+          "description": "Reported screen resolution.",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "timezone": {
+          "type": "string",
+          "description": "Reported browser timezone.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "blocked": {
+          "type": "boolean",
+          "description": "Whether the developer blocked this device."
+        },
+        "firstSeenAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of first login on this device."
+        },
+        "lastSeenAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest login on this device."
+        }
+      },
+      "required": ["ownerId", "deviceId", "label", "platform", "screen", "timezone", "blocked", "firstSeenAt", "lastSeenAt"]
+    },
     "AdminMarker": {
       "title": "Admin Marker",
       "description": "Server-managed marker document designating additional admin UIDs.",
@@ -123,11 +198,15 @@
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
-      "description": "Private user profile, role, timed access state, and query counter."
+      "description": "Private user profile, role, timed access state, device lock, and query counter."
     },
     "/users/{userId}/queries/{queryId}": {
       "schema": { "$ref": "#/entities/PlayerQuery" },
       "description": "Immutable per-user consultation history subcollection."
+    },
+    "/users/{userId}/devices/{deviceId}": {
+      "schema": { "$ref": "#/entities/DeviceRecord" },
+      "description": "Registered devices seen for each user account with admin-only block control."
     },
     "/admins/{adminUid}": {
       "schema": { "$ref": "#/entities/AdminMarker" },

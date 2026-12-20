@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   GoogleAuthProvider,
   onAuthStateChanged,
@@ -18,9 +18,10 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 import RegionModal, { REGIONS, RegionFlag, RegionItem } from './components/RegionModal';
-import AccountAccessModal, { type UserProfile } from './components/AccountAccessModal';
-import AccessGate from './components/AccessGate';
+import AccountAccessModal, { type DeviceRecord, type UserProfile } from './components/AccountAccessModal';
+import AccessGate, { type AccessBlockReason } from './components/AccessGate';
 import DevToolsGuard from './components/DevToolsGuard';
+import { getLocalDeviceInfo } from './utils/device';
 import {
   auth,
   db,
@@ -174,7 +175,7 @@ const SPECIAL_OFFERS: PackageItem[] = [
   },
 ];
 
-type ActiveScreen = 'main' | 'resumen' | 'loading-paypal' | 'metodos' | 'exito';
+type ActiveScreen = 'main' | 'resumen' | 'loading-paypal' | 'metodos' | 'loading-exito' | 'exito';
 
 function fmt(v: number): string {
   return `US$ ${v.toFixed(2).replace('.', ',')}`;
@@ -322,6 +323,9 @@ export default function App() {
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const [accessNowMs, setAccessNowMs] = useState(() => Date.now());
+  const [deviceBlocked, setDeviceBlocked] = useState(false);
+
+  const localDevice = useMemo(() => getLocalDeviceInfo(), []);
 
   const idInputRef = useRef<HTMLInputElement>(null);
   const historyContainerRef = useRef<HTMLDivElement>(null);
@@ -333,8 +337,18 @@ export default function App() {
   const isUserAdmin = Boolean(
     fbUser && fbUser.emailVerified && (isAdminEmail(fbUser.email) || userProfile?.role === 'admin')
   );
+  const accessBlockReason: AccessBlockReason = (() => {
+    if (!fbUser || isUserAdmin || !userProfile) return null;
+    if (userProfile.blocked) return 'account-blocked';
+    if (deviceBlocked) return 'device-blocked';
+    if (userProfile.activeDeviceId && userProfile.activeDeviceId !== localDevice.deviceId) {
+      return 'device-mismatch';
+    }
+    return null;
+  })();
   const hasActiveAccess =
-    isUserAdmin || Boolean(userProfile?.active && userProfile.expiresAtMs > accessNowMs);
+    isUserAdmin ||
+    Boolean(!accessBlockReason && userProfile?.active && userProfile.expiresAtMs > accessNowMs);
 
   useEffect(() => {
     if (!fbUser || isUserAdmin || !userProfile?.active || userProfile.expiresAtMs <= 0) return;
@@ -353,15 +367,21 @@ export default function App() {
 
   useEffect(() => {
     let profileUnsub: (() => void) | null = null;
+    let deviceUnsub: (() => void) | null = null;
 
     const authUnsub = onAuthStateChanged(auth, async (u) => {
       if (profileUnsub) {
         profileUnsub();
         profileUnsub = null;
       }
+      if (deviceUnsub) {
+        deviceUnsub();
+        deviceUnsub = null;
+      }
 
       setFbUser(u);
       setAuthError(null);
+      setDeviceBlocked(false);
 
       if (!u) {
         setUserProfile(null);
@@ -377,11 +397,13 @@ export default function App() {
       }
 
       const userRef = doc(db, 'users', u.uid);
+      const deviceRef = doc(db, 'users', u.uid, 'devices', localDevice.deviceId);
       const safeDisplayName = (u.displayName || u.email.split('@')[0] || 'Usuario').slice(0, 100);
       const safePhoto = u.photoURL && u.photoURL.length <= 500 ? u.photoURL : undefined;
       const shouldBeAdmin = isAdminEmail(u.email) && u.emailVerified;
 
       const userCode = generateAccessCode(u.uid);
+      let userNeedsDeviceBind = false;
 
       try {
         const snap = await getDoc(userRef);
@@ -395,6 +417,9 @@ export default function App() {
             active: shouldBeAdmin,
             expiresAtMs: 0,
             totalQueries: 0,
+            blocked: false,
+            activeDeviceId: shouldBeAdmin ? '' : localDevice.deviceId,
+            activeDeviceLabel: shouldBeAdmin ? '' : localDevice.label,
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           };
@@ -412,6 +437,9 @@ export default function App() {
           if (!existing.accessCode) {
             patch.accessCode = userCode;
           }
+          if (!shouldBeAdmin && !existing.activeDeviceId && !existing.blocked) {
+            userNeedsDeviceBind = true;
+          }
           if (shouldBeAdmin && (existing.role !== 'admin' || !existing.active)) {
             patch.role = 'admin';
             patch.active = true;
@@ -427,6 +455,81 @@ export default function App() {
         } catch {
           // Structured error logged above
         }
+      }
+
+      let localDevBlocked = false;
+      if (!shouldBeAdmin) {
+        try {
+          const devSnap = await getDoc(deviceRef);
+          if (!devSnap.exists()) {
+            await setDoc(deviceRef, {
+              ownerId: u.uid,
+              deviceId: localDevice.deviceId,
+              label: localDevice.label,
+              platform: localDevice.platform,
+              screen: localDevice.screen,
+              timezone: localDevice.timezone,
+              blocked: false,
+              firstSeenAt: serverTimestamp(),
+              lastSeenAt: serverTimestamp(),
+            });
+          } else {
+            localDevBlocked = Boolean((devSnap.data() as DeviceRecord).blocked);
+            setDeviceBlocked(localDevBlocked);
+            await updateDoc(deviceRef, {
+              label: localDevice.label,
+              platform: localDevice.platform,
+              screen: localDevice.screen,
+              timezone: localDevice.timezone,
+              lastSeenAt: serverTimestamp(),
+            });
+          }
+        } catch (err) {
+          try {
+            handleFirestoreError(
+              err,
+              OperationType.WRITE,
+              `users/${u.uid}/devices/${localDevice.deviceId}`
+            );
+          } catch {
+            // Structured error logged above
+          }
+        }
+
+        if (!localDevBlocked && userNeedsDeviceBind) {
+          try {
+            await updateDoc(userRef, {
+              activeDeviceId: localDevice.deviceId,
+              activeDeviceLabel: localDevice.label,
+              updatedAt: serverTimestamp(),
+            });
+          } catch {
+            // Non-blocking: another device may have bound first
+          }
+        }
+
+        deviceUnsub = onSnapshot(
+          deviceRef,
+          (devSnap) => {
+            if (devSnap.exists()) {
+              const dev = devSnap.data() as DeviceRecord;
+              setDeviceBlocked(Boolean(dev.blocked));
+            } else {
+              setDeviceBlocked(false);
+            }
+          },
+          (err) => {
+            try {
+              handleFirestoreError(
+                err,
+                OperationType.GET,
+                `users/${u.uid}/devices/${localDevice.deviceId}`
+              );
+            } catch {
+              // Structured error logged above
+            }
+          }
+        );
       }
 
       profileUnsub = onSnapshot(
@@ -451,8 +554,9 @@ export default function App() {
     return () => {
       authUnsub();
       if (profileUnsub) profileUnsub();
+      if (deviceUnsub) deviceUnsub();
     };
-  }, []);
+  }, [localDevice]);
 
   const handleGoogleSignIn = async () => {
     setAuthError(null);
@@ -505,7 +609,8 @@ export default function App() {
   const recordPlayerQuery = async (uidNum: string, nickname: string, serverCode: string) => {
     if (!fbUser || !fbUser.emailVerified) return;
     const canLog =
-      isUserAdmin || Boolean(userProfile?.active && userProfile.expiresAtMs > Date.now());
+      isUserAdmin ||
+      Boolean(!accessBlockReason && userProfile?.active && userProfile.expiresAtMs > Date.now());
     if (!canLog) return;
 
     const cleanUid = uidNum.replace(/\D/g, '').slice(0, 15);
@@ -849,7 +954,10 @@ export default function App() {
       setTxId(generateIdMov());
       setTxTime(fechaStr);
       setIsCompletingPay(false);
-      setScreen('exito');
+      setScreen('loading-exito');
+      setTimeout(() => {
+        setScreen('exito');
+      }, 1000);
     }, 2000);
   };
 
@@ -868,7 +976,7 @@ export default function App() {
     }
   };
 
-  const hideTopBar = screen === 'loading-paypal' || screen === 'metodos';
+  const hideTopBar = screen === 'loading-paypal';
 
   if (!authReady || !fbUser || !hasActiveAccess) {
     return (
@@ -878,6 +986,8 @@ export default function App() {
           user={fbUser}
           profile={userProfile}
           authError={authError}
+          blockReason={accessBlockReason}
+          localDeviceLabel={localDevice.label}
           onSignIn={handleGoogleSignIn}
           onSignOut={handleGoogleSignOut}
         />
@@ -894,15 +1004,28 @@ export default function App() {
       >
         <div className="barra-contenido">
           <div className="flex min-w-0 items-center">
-            <div className="flex shrink-0 items-center">
+            <div className="hidden shrink-0 items-center sm:flex">
               <img
                 src="/assets/garena_logo.png"
                 alt="Garena"
-                className="h-6 w-auto object-contain sm:h-7"
+                className="h-7 w-auto object-contain"
               />
             </div>
-            <span className="mx-2 h-6 w-px shrink-0 bg-[#3a3a45] sm:mx-3 sm:h-4" />
-            <span className="max-w-[125px] text-[12px] font-normal leading-[1.2] text-white sm:max-w-none sm:whitespace-nowrap sm:text-[15px]">
+            <div className="flex shrink-0 flex-col items-center justify-center sm:hidden">
+              <img
+                src="/assets/aistudio/GGGG_38340614.png"
+                alt="Garena"
+                className="h-[22px] w-auto object-contain"
+              />
+              <img
+                src="/assets/aistudio/GARRRE_12fbd2f2.png"
+                alt=""
+                aria-hidden="true"
+                className="mt-[2px] h-[9px] w-auto object-contain"
+              />
+            </div>
+            <span className="mx-2.5 h-7 w-px shrink-0 bg-[#3a3a45] sm:mx-3 sm:h-4" />
+            <span className="max-w-[112px] text-[12px] font-medium leading-[1.2] text-white sm:max-w-none sm:whitespace-nowrap sm:text-[15px] sm:font-normal">
               {selectedLang === 'EN' ? 'Official Topup Center' : 'Centro Oficial de Recargas'}
             </span>
           </div>
@@ -1202,7 +1325,7 @@ export default function App() {
                     <h2 className="font-medium">Ingresar</h2>
                   </div>
 
-                  <div className="relative w-full rounded-md bg-bg-account p-4 outline outline-1 -outline-offset-1 outline-line dark:outline-none">
+                  <div className="relative w-full rounded-md bg-bg-account p-4 outline outline-1 -outline-offset-1 outline-line dark:outline-none md:max-w-[500px]">
                     <div id="formulario-ingreso">
                       <form
                         className="mb-4"
@@ -1377,7 +1500,7 @@ export default function App() {
                 </div>
               ) : (
                 <div id="vista-ingreso-verificado">
-                  <div className="group w-full">
+                  <div className="group w-full md:max-w-[500px]">
                     <div className="mb-3 flex items-center gap-2 text-lg/none text-text-title md:text-xl/none">
                       <StepBadge num={1} />
                       <span className="font-medium">Cuenta</span>
@@ -1489,7 +1612,7 @@ export default function App() {
               <div className="mb-3 mt-8 text-lg/none font-medium text-text-title md:text-xl/none">
                 Ofertas especiales
               </div>
-              <div className="mb-8 grid grid-cols-2 gap-2.5 md:grid-cols-2 md:gap-4">
+              <div className="mb-8 grid grid-cols-2 gap-2.5 md:grid-cols-4 md:gap-4">
                 {SPECIAL_OFFERS.map((offer) => (
                   <button
                     key={offer.id}
@@ -1639,8 +1762,8 @@ export default function App() {
           {selectedPkg && (
             <div className="sticky-comprar" id="sticky-comprar">
               <div className="contenido-comprar">
-                <div className="mx-auto flex w-full items-center justify-between gap-4 px-5 py-3.5">
-                  <div className="flex flex-1 flex-col">
+                <div className="mx-auto flex w-full items-center justify-between gap-4 px-5 py-3.5 md:justify-end md:gap-6">
+                  <div className="flex flex-1 flex-col md:flex-none md:items-end">
                     {!isSpecialOffer && popoverOpen && (
                       <div
                         ref={popoverPanelRef}
@@ -1821,20 +1944,18 @@ export default function App() {
         </div>
       )}
 
-      {screen === 'resumen' && selectedPkg && (
+      {(screen === 'resumen' || screen === 'metodos' || screen === 'loading-exito') && selectedPkg && (
         <div className="screen screen-resumen" id="pantalla-resumen">
-          <div className="pointer-events-none fixed inset-0 top-[56px] hidden bg-[url('https://assets.garena.com/gop/mshop/www/live/assets/free-fire-0273c16e.jpg')] bg-cover bg-center opacity-20 grayscale md:block" />
-          <div className="pointer-events-none fixed inset-0 top-[56px] hidden bg-gradient-to-b from-[#121217]/75 via-[#121217]/45 to-[#121217]/90 md:block" />
-
-          <div className="relative z-[2] flex min-h-[calc(100vh-56px)] w-full flex-col items-center md:px-4 md:py-7">
-            <div className="w-full overflow-hidden bg-[#181822] md:max-w-[540px] md:rounded-xl md:border md:border-[#2c2c38] md:shadow-2xl">
-              <div className="relative h-[116px] w-full bg-[url('https://assets.garena.com/gop/mshop/www/live/assets/FF-f997537d.jpg')] bg-cover bg-center sm:h-[128px]">
-                <div className="absolute inset-0 bg-gradient-to-b from-black/20 via-black/30 to-[#181822]/85" />
+          <div className="relative z-[2] flex min-h-[calc(100vh-56px)] w-full flex-col items-center md:px-4 md:pt-8">
+            <div className="w-full overflow-hidden bg-[#181822] md:max-w-[590px] md:rounded-xl md:border md:border-[#2a2a36] md:shadow-[0_24px_60px_rgba(0,0,0,0.6)]">
+              <div className="relative h-[116px] w-full bg-[url('https://assets.garena.com/gop/mshop/www/live/assets/FF-f997537d.jpg')] bg-cover bg-center sm:h-[136px]">
+                <div className="absolute inset-0 bg-gradient-to-b from-black/15 via-black/25 to-[#181822]/90" />
                 <button
                   id="btn-regresar"
                   type="button"
+                  disabled={screen === 'loading-exito'}
                   onClick={() => setScreen('main')}
-                  className="absolute left-4 top-3.5 z-[2] inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/25 bg-black/50 px-3.5 py-1.5 text-xs font-medium text-white backdrop-blur-sm transition-colors hover:bg-black/70 sm:text-sm"
+                  className="absolute left-4 top-3.5 z-[2] inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/25 bg-black/50 px-3.5 py-1.5 text-xs font-medium text-white backdrop-blur-sm transition-colors hover:bg-black/70 disabled:opacity-60 sm:text-sm"
                 >
                   <span>❮</span>
                   <span>Regresar</span>
@@ -1914,12 +2035,14 @@ export default function App() {
                   <input
                     placeholder="Ingresa el código promocional aquí, ej: PROMO1234"
                     value={promoCode}
+                    disabled={screen === 'loading-exito'}
                     onChange={(e) => setPromoCode(e.target.value)}
-                    className="min-w-0 flex-1 rounded-l-md border border-r-0 border-[#343442] bg-[#252530] px-3.5 py-2.5 text-sm text-white placeholder-[#7a7a88] outline-none"
+                    className="min-w-0 flex-1 rounded-l-md border border-r-0 border-[#343442] bg-[#252530] px-3.5 py-2.5 text-sm text-white placeholder-[#7a7a88] outline-none disabled:opacity-60"
                   />
                   <button
                     type="button"
-                    className={`shrink-0 cursor-pointer rounded-r-md px-4 py-2.5 text-xs font-bold tracking-wide transition-colors ${
+                    disabled={screen === 'loading-exito'}
+                    className={`shrink-0 cursor-pointer rounded-r-md px-4 py-2.5 text-xs font-bold tracking-wide transition-colors disabled:opacity-60 ${
                       promoCode.trim()
                         ? 'bg-[#e53e3e] text-white hover:bg-[#c53030]'
                         : 'bg-[#6e2d31] text-[#c88c90] hover:bg-[#893638] hover:text-white'
@@ -1934,33 +2057,42 @@ export default function App() {
                 <button
                   id="btn-continuar-pago"
                   type="button"
+                  disabled={screen === 'loading-exito'}
                   onClick={handleContinuePayment}
-                  className="w-full cursor-pointer rounded-md border-none bg-[#ffc439] py-3.5 text-center text-xl font-black italic shadow-sm transition-colors hover:bg-[#f7b928]"
+                  className="flex min-h-[56px] w-full cursor-pointer items-center justify-center rounded-md border-none bg-[#ffc439] py-3.5 text-center text-xl font-black italic shadow-sm transition-colors hover:bg-[#f7b928] disabled:cursor-wait"
                 >
-                  <span className="text-[#003087]">Pay</span>
-                  <span className="text-[#009cde]">Pal</span>
+                  {screen === 'loading-exito' ? (
+                    <div className="spinner-paypal-yellow" aria-label="Cargando" />
+                  ) : (
+                    <>
+                      <span className="text-[#003087]">Pay</span>
+                      <span className="text-[#009cde]">Pal</span>
+                    </>
+                  )}
                 </button>
               </div>
             </div>
 
-            <div className="mt-auto w-full px-4 pb-6 pt-8 text-center text-xs leading-relaxed text-[#7c7c88]">
-              <div>© Garena Online. Todos los derechos reservados.</div>
-              <div className="mt-1.5 flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
-                <a href="#preguntas" onClick={(e) => e.preventDefault()} className="text-[#7c7c88] no-underline hover:text-white">
-                  Preguntas
-                </a>
-                <span className="text-[#4a4a55]">|</span>
-                <a href="#ayuda" onClick={(e) => e.preventDefault()} className="text-[#7c7c88] no-underline hover:text-white">
-                  Help Center
-                </a>
-                <span className="text-[#4a4a55]">|</span>
-                <a href="#terminos" onClick={(e) => e.preventDefault()} className="text-[#7c7c88] no-underline hover:text-white">
-                  Términos y Condiciones
-                </a>
-                <span className="text-[#4a4a55]">|</span>
-                <a href="#privacidad" onClick={(e) => e.preventDefault()} className="text-[#7c7c88] no-underline hover:text-white">
-                  Política de privacidad
-                </a>
+            <div className="mt-auto w-full px-4 pb-6 pt-8">
+              <div className="mx-auto flex w-full max-w-[980px] flex-col items-center justify-between gap-2 border-t border-[#262630] pt-5 text-xs text-[#7c7c88] md:flex-row">
+                <div>© Garena Online. Todos los derechos reservados.</div>
+                <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1">
+                  <a href="#preguntas" onClick={(e) => e.preventDefault()} className="text-[#7c7c88] no-underline hover:text-white">
+                    Preguntas
+                  </a>
+                  <span className="text-[#3f3f4c]">|</span>
+                  <a href="#ayuda" onClick={(e) => e.preventDefault()} className="text-[#7c7c88] no-underline hover:text-white">
+                    Help Center
+                  </a>
+                  <span className="text-[#3f3f4c]">|</span>
+                  <a href="#terminos" onClick={(e) => e.preventDefault()} className="text-[#7c7c88] no-underline hover:text-white">
+                    Términos y Condiciones
+                  </a>
+                  <span className="text-[#3f3f4c]">|</span>
+                  <a href="#privacidad" onClick={(e) => e.preventDefault()} className="text-[#7c7c88] no-underline hover:text-white">
+                    Política de privacidad
+                  </a>
+                </div>
               </div>
             </div>
           </div>
@@ -1977,8 +2109,48 @@ export default function App() {
       )}
 
       {screen === 'metodos' && selectedPkg && (
-        <div className="screen screen-metodos" id="pantalla-metodos">
+        <div
+          className="screen screen-metodos"
+          id="pantalla-metodos"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !isCompletingPay) {
+              setScreen('resumen');
+            }
+          }}
+        >
+          <button
+            type="button"
+            aria-label="Cerrar PayPal"
+            disabled={isCompletingPay}
+            onClick={() => setScreen('resumen')}
+            className="fixed right-6 top-6 z-[10003] hidden h-9 w-9 cursor-pointer items-center justify-center rounded-full text-2xl font-light text-white/90 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-40 md:flex"
+          >
+            ✕
+          </button>
           <div className="modal-paypal-nuevo">
+            <div className="hidden select-none items-center justify-between bg-[#2b2b2b] px-3 py-2 text-[12px] text-[#e5e5e5] md:flex">
+              <div className="flex items-center gap-2">
+                <img
+                  src="https://img.icons8.com/color/48/paypal.png"
+                  alt=""
+                  className="h-3.5 w-3.5 object-contain"
+                />
+                <span>Pago con Paypal - Google Chrome</span>
+              </div>
+              <div className="flex items-center gap-4 text-[13px] text-[#cfcfcf]">
+                <span className="leading-none">─</span>
+                <span className="leading-none">□</span>
+                <button
+                  type="button"
+                  aria-label="Cerrar"
+                  disabled={isCompletingPay}
+                  onClick={() => setScreen('resumen')}
+                  className="cursor-pointer border-none bg-transparent px-1 text-[13px] leading-none text-[#cfcfcf] hover:text-white disabled:opacity-40"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
             <div className="pp-top-bar">
               <div className="pp-circulo-d overflow-hidden">
                 {paypalAvatar ? (
@@ -2044,7 +2216,7 @@ export default function App() {
               </div>
             </div>
 
-            <div className="mt-auto p-5">
+            <div className="mt-auto border-t border-[#e8e8e8] bg-[#f4f4f6] p-5 md:bg-[#f2f2f5] md:px-4 md:py-3.5">
               <button
                 className="pp-btn-completar"
                 id="btn-completar"
@@ -2057,7 +2229,7 @@ export default function App() {
                 ) : (
                   <>
                     <span>Pagar</span>
-                    <span id="pp-monto-btn" className="text-base font-normal">
+                    <span id="pp-monto-btn" className="text-base font-normal md:hidden">
                       | {fmtMonto(selectedPkg.precio)} USD
                     </span>
                   </>
@@ -2070,8 +2242,21 @@ export default function App() {
 
       {screen === 'exito' && selectedPkg && (
         <div className="screen screen-exito" id="pantalla-exito">
-          <div className="recibo-oficial">
-            <div className="mx-auto flex min-h-[250px] w-full flex-col items-center justify-center bg-[url('https://assets.garena.com/gop/mshop/www/live/assets/free-fire-0273c16e.jpg')] bg-cover bg-center bg-no-repeat px-6 pb-9 pt-8 text-center">
+          <div className="recibo-oficial bg-[#18181E]">
+            <div className="relative flex min-h-[250px] w-full flex-col items-center justify-center overflow-hidden bg-[#1e1e26] px-6 pb-9 pt-10 text-center md:min-h-[300px]">
+              <img
+                src="https://assets.garena.com/gop/mshop/www/live/assets/free-fire-0273c16e.jpg"
+                alt=""
+                aria-hidden="true"
+                width={761}
+                height={314}
+                className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center md:inset-x-auto md:left-1/2 md:w-[761px] md:max-w-full md:-translate-x-1/2 md:object-contain"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(30,30,38,0.18)_0%,rgba(30,30,38,0.75)_72%,rgba(30,30,38,1)_100%)]"
+              />
+              <div className="relative z-[2] flex flex-col items-center">
               <svg
                 width="1em"
                 height="1em"
@@ -2113,7 +2298,7 @@ export default function App() {
                   </linearGradient>
                 </defs>
               </svg>
-              <div className="mb-2 text-2xl text-white">¡Pago finalizado!</div>
+              <div className="mb-2 text-xl/none font-bold text-text-title">¡Pago finalizado!</div>
               <div className="flex flex-col gap-2 text-base text-gray-200">
                 <div className="flex flex-col items-center">
                   ID del movimiento
@@ -2178,89 +2363,54 @@ export default function App() {
                   </p>
                 </div>
               </div>
+              </div>
             </div>
 
-            <div className="flex w-full flex-col bg-slate-900 px-6 pb-9 pt-5">
+            <div className="mx-auto flex w-full max-w-[560px] flex-col bg-[#18181E] px-6 pb-10 pt-6">
               {isSpecialOffer ? (
-                <div className="flex w-full items-center justify-between gap-4 text-lg text-slate-200">
+                <div className="flex w-full items-center justify-between gap-4 text-base text-[#d7d7df]">
                   <span className="shrink-0">Monto total</span>
-                  <span id="exito-cant" className="text-right text-lg font-semibold text-white">
+                  <span id="exito-cant" className="text-right text-base font-semibold text-white">
                     {selectedPkg.nombre}
                   </span>
                 </div>
               ) : (
                 <>
-                  <div className="flex w-full items-center justify-between text-lg text-slate-200">
+                  <div className="flex w-full items-center justify-between text-base text-[#d7d7df]">
                     <span>Monto total</span>
-                    <span className="flex items-center gap-1.5 text-xl text-white">
-                      <svg
-                        xmlns="http://www.w3.org/2000/svg"
-                        viewBox="0 0 24 24"
-                        fill="#38bdf8"
-                        stroke="#0284c7"
-                        strokeWidth="1"
-                        className="h-5 w-5"
-                      >
-                        <path d="M6 3h12l4 6-10 13L2 9Z" />
-                        <path d="M11 3 8 9l4 13" />
-                        <path d="M13 3l3 6-4 13" />
-                        <path d="M2 9h20" />
-                      </svg>
+                    <span className="flex items-center gap-1.5 text-base font-semibold text-white">
+                      <img src={URL_DIAMANTE} alt="Diamond" className="h-4 w-4 object-contain" />
                       <span id="exito-cant">{totalDiamantes.toLocaleString('en-US')}</span>
                     </span>
                   </div>
-                  <div className="mt-4 flex w-full flex-col gap-2 rounded-2xl border border-slate-700/80 bg-slate-800/80 p-4 text-base shadow-inner">
-                    <div className="flex items-center justify-between text-base text-slate-100">
+                  <div className="mt-3.5 flex w-full flex-col gap-3 rounded-lg border border-[#2d2d3a] bg-[#24242f] px-4 py-3.5 text-sm">
+                    <div className="flex items-center justify-between text-[#c8c8d4]">
                       <span>Precio inicial</span>
-                      <span className="flex items-center gap-1.5 text-base text-white">
-                        <svg
-                          xmlns="http://www.w3.org/2000/svg"
-                          viewBox="0 0 24 24"
-                          fill="#38bdf8"
-                          stroke="#0284c7"
-                          strokeWidth="1"
-                          className="h-4 w-4"
-                        >
-                          <path d="M6 3h12l4 6-10 13L2 9Z" />
-                          <path d="M11 3 8 9l4 13" />
-                          <path d="M13 3l3 6-4 13" />
-                          <path d="M2 9h20" />
-                        </svg>
+                      <span className="flex items-center gap-1.5 text-white">
+                        <img src={URL_DIAMANTE} alt="Diamond" className="h-3.5 w-3.5 object-contain" />
                         <span id="exito-cant-inicial">{selectedPkg.cant.toLocaleString('en-US')}</span>
                       </span>
                     </div>
-                    <div className="flex items-center justify-between text-base text-slate-100">
-                      <span>+ Bonificación general</span>
-                      <span className="flex items-center gap-1.5 text-base text-white">
-                        <svg
-                          xmlns="http://www.w3.org/2000/svg"
-                          viewBox="0 0 24 24"
-                          fill="#38bdf8"
-                          stroke="#0284c7"
-                          strokeWidth="1"
-                          className="h-4 w-4"
-                        >
-                          <path d="M6 3h12l4 6-10 13L2 9Z" />
-                          <path d="M11 3 8 9l4 13" />
-                          <path d="M13 3l3 6-4 13" />
-                          <path d="M2 9h20" />
-                        </svg>
+                    <div className="flex items-center justify-between text-[#c8c8d4]">
+                      <span>+ Bonus General</span>
+                      <span className="flex items-center gap-1.5 text-white">
+                        <img src={URL_DIAMANTE} alt="Diamond" className="h-3.5 w-3.5 object-contain" />
                         <span id="exito-bonus">{bonus.toLocaleString('en-US')}</span>
                       </span>
                     </div>
                   </div>
                 </>
               )}
-              <div className="mt-8 flex w-full flex-col gap-6 text-base tracking-wide text-slate-200">
+              <div className="mt-6 flex w-full flex-col gap-5 text-[15px] text-[#c8c8d4]">
                 <div className="flex items-center justify-between">
                   <span>Precio</span>
-                  <span id="exito-precio" className="text-white">
-                    {fmt(selectedPkg.precio).replace('US$', 'USD ')}
+                  <span id="exito-precio" className="font-semibold text-white">
+                    US$ {selectedPkg.precio.toFixed(2)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
                   <span>Juego</span>
-                  <span className="text-white">Tiro libre</span>
+                  <span className="text-white">Free Fire</span>
                 </div>
                 <div className="flex items-center justify-between">
                   <span>Método de pago</span>
@@ -2270,7 +2420,7 @@ export default function App() {
                 </div>
                 <div className="flex items-center justify-between">
                   <span>Tiempo de movimiento</span>
-                  <span id="exito-tiempo" className="text-base tracking-wide text-white">
+                  <span id="exito-tiempo" className="text-white">
                     {txTime}
                   </span>
                 </div>
@@ -2279,29 +2429,31 @@ export default function App() {
                 id="btn-volver-inicio"
                 type="button"
                 onClick={handleReturnHome}
-                className="mt-12 w-full cursor-pointer rounded-lg bg-red-600 py-3.5 text-white shadow-lg shadow-red-600/20 transition-colors hover:bg-red-700 active:scale-[0.98]"
+                className="mt-10 w-full cursor-pointer rounded-md bg-[#ea3e33] py-3.5 text-sm font-bold text-white transition-colors hover:bg-[#d6342a] active:scale-[0.99]"
               >
-                Volver a Página de inicio
+                Volver a Página de Inicio
               </button>
             </div>
-            <div className="mt-auto w-full px-4 pb-6 pt-8 text-center text-xs leading-relaxed text-[#7c7c88]">
-              <div>© Garena Online. Todos los derechos reservados.</div>
-              <div className="mt-1.5 flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
-                <a href="#preguntas" onClick={(e) => e.preventDefault()} className="text-[#7c7c88] no-underline hover:text-white">
-                  Preguntas
-                </a>
-                <span className="text-[#4a4a55]">|</span>
-                <a href="#ayuda" onClick={(e) => e.preventDefault()} className="text-[#7c7c88] no-underline hover:text-white">
-                  Help Center
-                </a>
-                <span className="text-[#4a4a55]">|</span>
-                <a href="#terminos" onClick={(e) => e.preventDefault()} className="text-[#7c7c88] no-underline hover:text-white">
-                  Términos y Condiciones
-                </a>
-                <span className="text-[#4a4a55]">|</span>
-                <a href="#privacidad" onClick={(e) => e.preventDefault()} className="text-[#7c7c88] no-underline hover:text-white">
-                  Política de privacidad
-                </a>
+            <div className="mt-auto w-full px-4 pb-6 pt-8">
+              <div className="mx-auto flex w-full max-w-[980px] flex-col items-center justify-between gap-2 border-t border-[#262630] pt-5 text-xs text-[#7c7c88] md:flex-row">
+                <div>© Garena Online. Todos los derechos reservados.</div>
+                <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1">
+                  <a href="#preguntas" onClick={(e) => e.preventDefault()} className="text-[#7c7c88] no-underline hover:text-white">
+                    Preguntas
+                  </a>
+                  <span className="text-[#3f3f4c]">|</span>
+                  <a href="#ayuda" onClick={(e) => e.preventDefault()} className="text-[#7c7c88] no-underline hover:text-white">
+                    Help Center
+                  </a>
+                  <span className="text-[#3f3f4c]">|</span>
+                  <a href="#terminos" onClick={(e) => e.preventDefault()} className="text-[#7c7c88] no-underline hover:text-white">
+                    Términos y Condiciones
+                  </a>
+                  <span className="text-[#3f3f4c]">|</span>
+                  <a href="#privacidad" onClick={(e) => e.preventDefault()} className="text-[#7c7c88] no-underline hover:text-white">
+                    Política de privacidad
+                  </a>
+                </div>
               </div>
             </div>
           </div>

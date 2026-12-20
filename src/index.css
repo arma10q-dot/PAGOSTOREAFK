@@ -53,6 +53,11 @@
 .text-2xs\/none { font-size: 10px; line-height: 1; }
 .bg-bg-popup { background-color: var(--bg-popup); }
 
+html, body {
+  overflow-x: hidden;
+  max-width: 100%;
+}
+
 body {
   background-color: #18181E;
   color: #ffffff;
@@ -87,13 +92,19 @@ body {
 }
 .barra-oculta { opacity: 0; transform: translateY(-100%); pointer-events: none; }
 .barra-contenido {
-  max-width: 100%;
+  max-width: 1020px;
   margin: 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
   width: 100%;
+  padding: 0 4px;
   gap: 8px;
+}
+@media (min-width: 768px) {
+  .barra-contenido {
+    padding: 0 20px;
+  }
 }
 
 .banner-principal-ff {
@@ -225,11 +236,12 @@ body {
 
 .packages-grid {
   display: grid; grid-template-columns: repeat(3, 1fr);
-  gap: 14px; margin-bottom: 35px;
+  gap: 12px; margin-bottom: 35px;
 }
 @media (min-width: 768px) {
   .packages-grid {
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(6, 1fr);
+    gap: 14px;
   }
 }
 
@@ -310,6 +322,7 @@ body {
   background: #ffffff !important;
   padding: 0;
   align-items: flex-start;
+  z-index: 10002;
 }
 .modal-paypal-nuevo {
   background: #ffffff !important; color: #111 !important; border-radius: 0 !important;
@@ -317,6 +330,24 @@ body {
   display: flex; flex-direction: column;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   padding: 0 !important;
+}
+@media (min-width: 768px) {
+  .screen-metodos {
+    padding: 0 !important;
+    align-items: stretch;
+    background: rgba(0, 0, 0, 0.72) !important;
+    overflow: hidden;
+  }
+  .modal-paypal-nuevo {
+    max-width: 500px !important;
+    height: 100vh !important;
+    min-height: 100vh !important;
+    max-height: 100vh !important;
+    overflow-y: auto;
+    border-radius: 0 !important;
+    box-shadow: 0 0 60px rgba(0, 0, 0, 0.8);
+    margin: 0 auto;
+  }
 }
 .pp-top-bar { display: flex; align-items: center; padding: 20px 22px; border-bottom: 1px solid #eee; position: relative; }
 .pp-circulo-d {
@@ -336,12 +367,29 @@ body {
   width: 100%; background: #003087; color: #fff; border: none; border-radius: 999px; padding: 18px 24px; font-size: 18px; font-weight: 600;
   cursor: pointer; display: flex; justify-content: space-between; align-items: center; transition: all 0.2s;
 }
+@media (min-width: 768px) {
+  .pp-btn-completar {
+    justify-content: center;
+    padding: 15px 24px;
+    font-size: 16px;
+  }
+}
 .pp-btn-completar:disabled { opacity: 0.9; cursor: not-allowed; }
 
 .spinner-btn {
   width: 24px; height: 24px; border: 3px solid rgba(255,255,255,0.3);
   border-top-color: #fff; border-radius: 50%;
   animation: girar 1s linear infinite; margin: 0 auto;
+}
+
+.spinner-paypal-yellow {
+  width: 26px;
+  height: 26px;
+  border: 3px solid rgba(0, 48, 135, 0.22);
+  border-top-color: #003087;
+  border-radius: 50%;
+  animation: girar 0.75s linear infinite;
+  margin: 0 auto;
 }
 
 .screen-resumen {
@@ -352,11 +400,34 @@ body {
 }
 
 .screen-exito {
-  padding: 56px 0 0 0 !important; align-items: flex-start !important; background: #18181E !important; background-image: none !important;
-  filter: none !important; position: fixed !important;
+  padding: 56px 0 0 0 !important;
+  align-items: flex-start !important;
+  background: #18181E !important;
+  background-image: none !important;
+  filter: none !important;
+  position: fixed !important;
+  overflow-y: auto;
 }
+
+@media (min-width: 768px) {
+  .screen-resumen {
+    background-color: #0e0e12 !important;
+    background-image:
+      linear-gradient(180deg, rgba(14, 14, 18, 0.08) 0%, rgba(14, 14, 18, 0.05) 60%, rgba(14, 14, 18, 0.32) 100%),
+      url('/assets/checkout_bg.png') !important;
+    background-size: cover !important;
+    background-position: center top !important;
+    background-repeat: no-repeat !important;
+    background-attachment: fixed !important;
+  }
+  .screen-exito {
+    background: #18181E !important;
+    background-image: none !important;
+  }
+}
+
 .recibo-oficial {
-  position: relative; z-index: 2; width: 100%; max-width: 100%; margin: 0 auto; color: #fff; min-height: 100vh; padding-top: 0px;
+  position: relative; z-index: 2; width: 100%; max-width: 100%; margin: 0 auto; color: #fff; min-height: calc(100vh - 56px); padding-top: 0px;
   display: flex; flex-direction: column;
 }
 .pie-exito { text-align: center; color: #ffffff; font-size: 14px; padding: 20px 20px 30px; line-height: 1.8; font-weight: 600; margin-top: auto; }

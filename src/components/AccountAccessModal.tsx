@@ -30,6 +30,9 @@ export interface UserProfile {
   active: boolean;
   expiresAtMs: number;
   totalQueries: number;
+  blocked?: boolean;
+  activeDeviceId?: string;
+  activeDeviceLabel?: string;
   createdAt?: Timestamp | null;
   updatedAt?: Timestamp | null;
 }
@@ -41,6 +44,47 @@ export interface PlayerQueryRecord {
   nickname: string;
   server: string;
   createdAt?: Timestamp | null;
+}
+
+export interface DeviceRecord {
+  ownerId: string;
+  deviceId: string;
+  label: string;
+  platform: string;
+  screen: string;
+  timezone: string;
+  blocked: boolean;
+  firstSeenAt?: Timestamp | null;
+  lastSeenAt?: Timestamp | null;
+}
+
+type DurationUnit = 's' | 'm' | 'h' | 'd';
+
+const MIN_DURATION_MS = 1000;
+const MAX_DURATION_MS = 365 * 24 * 60 * 60 * 1000;
+
+const UNIT_MS: Record<DurationUnit, number> = {
+  s: 1000,
+  m: 60 * 1000,
+  h: 60 * 60 * 1000,
+  d: 24 * 60 * 60 * 1000,
+};
+
+const UNIT_LABELS: Record<DurationUnit, string> = {
+  s: 'seg',
+  m: 'min',
+  h: 'h',
+  d: 'días',
+};
+
+function parseDurationMs(amountRaw: string, unit: DurationUnit): { ms: number; label: string } | null {
+  const cleaned = amountRaw.replace(/\D/g, '');
+  if (!cleaned) return null;
+  const amount = parseInt(cleaned, 10);
+  if (!Number.isFinite(amount) || amount <= 0) return null;
+  const ms = amount * UNIT_MS[unit];
+  if (ms < MIN_DURATION_MS || ms > MAX_DURATION_MS) return null;
+  return { ms, label: `${amount} ${UNIT_LABELS[unit]}` };
 }
 
 interface AccountAccessModalProps {
@@ -79,6 +123,7 @@ function formatTimestamp(ts?: Timestamp | null): string {
       year: 'numeric',
       hour: '2-digit',
       minute: '2-digit',
+      second: '2-digit',
     });
   } catch {
     return 'Reciente';
@@ -94,6 +139,7 @@ function formatExpiryDate(ms: number): string {
       year: 'numeric',
       hour: '2-digit',
       minute: '2-digit',
+      second: '2-digit',
     });
   } catch {
     return '—';
@@ -106,6 +152,13 @@ function getStatusInfo(profile: UserProfile | null, nowMs: number, isProfileAdmi
       label: 'Desarrollador activo',
       tone: 'text-[#6ee7b7] border-[#10b981]/40 bg-[#10b981]/10',
       isActive: true,
+    };
+  }
+  if (profile?.blocked) {
+    return {
+      label: 'Bloqueado',
+      tone: 'text-[#fca5a5] border-[#e4372e]/60 bg-[#e4372e]/20',
+      isActive: false,
     };
   }
   if (!profile || (!profile.active && profile.expiresAtMs <= 0)) {
@@ -150,17 +203,23 @@ export default function AccountAccessModal({
   const [usersList, setUsersList] = useState<UserProfile[]>([]);
   const [usersLoading, setUsersLoading] = useState(false);
   const [actionBusyUid, setActionBusyUid] = useState<string | null>(null);
-  const [customMinutesByUid, setCustomMinutesByUid] = useState<Record<string, string>>({});
+  const [customAmountByUid, setCustomAmountByUid] = useState<Record<string, string>>({});
+  const [customUnitByUid, setCustomUnitByUid] = useState<Record<string, DurationUnit>>({});
 
   const [expandedUid, setExpandedUid] = useState<string | null>(null);
   const [userQueriesMap, setUserQueriesMap] = useState<Record<string, PlayerQueryRecord[]>>({});
   const [userQueriesLoadingUid, setUserQueriesLoadingUid] = useState<string | null>(null);
+
+  const [expandedDevicesUid, setExpandedDevicesUid] = useState<string | null>(null);
+  const [userDevicesMap, setUserDevicesMap] = useState<Record<string, DeviceRecord[]>>({});
+  const [userDevicesLoadingUid, setUserDevicesLoadingUid] = useState<string | null>(null);
+
   const [panelError, setPanelError] = useState<string | null>(null);
   const [panelSuccess, setPanelSuccess] = useState<string | null>(null);
 
   const [codeInput, setCodeInput] = useState('');
-  const [codeDurationKey, setCodeDurationKey] = useState<'1h' | '24h' | '7d' | '30d' | 'custom'>('24h');
-  const [codeCustomMinutes, setCodeCustomMinutes] = useState('');
+  const [codeAmount, setCodeAmount] = useState('24');
+  const [codeUnit, setCodeUnit] = useState<DurationUnit>('h');
   const [activatingByCode, setActivatingByCode] = useState(false);
   const [copiedOwnCode, setCopiedOwnCode] = useState(false);
 
@@ -187,6 +246,22 @@ export default function AccountAccessModal({
           createdAt: data.createdAt,
         };
       });
+    } catch (err) {
+      try {
+        handleFirestoreError(err, OperationType.LIST, path);
+      } catch {
+        // Logged structured error above
+      }
+      throw err;
+    }
+  };
+
+  const loadDevicesForUser = async (targetUid: string): Promise<DeviceRecord[]> => {
+    const path = `users/${targetUid}/devices`;
+    try {
+      const q = query(collection(db, 'users', targetUid, 'devices'), orderBy('lastSeenAt', 'desc'), limit(20));
+      const snap = await getDocs(q);
+      return snap.docs.map((d) => d.data() as DeviceRecord);
     } catch (err) {
       try {
         handleFirestoreError(err, OperationType.LIST, path);
@@ -261,12 +336,14 @@ export default function AccountAccessModal({
     }
   };
 
-  const handleAddDuration = async (target: UserProfile, addMs: number) => {
+  const handleAddDuration = async (target: UserProfile, addMs: number, label?: string) => {
     if (!isAdmin || actionBusyUid) return;
     setActionBusyUid(target.uid);
     setPanelError(null);
+    setPanelSuccess(null);
     const baseMs = target.active && target.expiresAtMs > Date.now() ? target.expiresAtMs : Date.now();
-    const nextExpiresAtMs = Math.floor(baseMs + addMs);
+    const cappedMs = Math.min(addMs, MAX_DURATION_MS);
+    const nextExpiresAtMs = Math.floor(baseMs + cappedMs);
     const path = `users/${target.uid}`;
     try {
       await updateDoc(doc(db, 'users', target.uid), {
@@ -279,6 +356,9 @@ export default function AccountAccessModal({
           u.uid === target.uid ? { ...u, active: true, expiresAtMs: nextExpiresAtMs } : u
         )
       );
+      if (label) {
+        setPanelSuccess(`Se añadieron ${label} a ${target.email}.`);
+      }
     } catch (err) {
       try {
         handleFirestoreError(err, OperationType.UPDATE, path);
@@ -291,15 +371,17 @@ export default function AccountAccessModal({
     }
   };
 
-  const handleAddCustomMinutes = async (target: UserProfile) => {
-    const raw = (customMinutesByUid[target.uid] || '').replace(/\D/g, '');
-    const minutes = parseInt(raw, 10);
-    if (!Number.isFinite(minutes) || minutes <= 0 || minutes > 525600) {
-      setPanelError('Ingresa una cantidad válida de minutos (1 a 525600).');
+  const handleAddCustomDuration = async (target: UserProfile) => {
+    const unit = customUnitByUid[target.uid] || 'm';
+    const raw = customAmountByUid[target.uid] || '';
+    const parsed = parseDurationMs(raw, unit);
+    if (!parsed) {
+      setPanelSuccess(null);
+      setPanelError('Ingresa un tiempo válido entre 1 segundo y 365 días.');
       return;
     }
-    await handleAddDuration(target, minutes * 60 * 1000);
-    setCustomMinutesByUid((prev) => ({ ...prev, [target.uid]: '' }));
+    await handleAddDuration(target, parsed.ms, parsed.label);
+    setCustomAmountByUid((prev) => ({ ...prev, [target.uid]: '' }));
   };
 
   const handleActivateByCode = async (e: React.FormEvent) => {
@@ -313,29 +395,11 @@ export default function AccountAccessModal({
       return;
     }
 
-    let addMs = 0;
-    let durationLabel = '';
-    if (codeDurationKey === '1h') {
-      addMs = 60 * 60 * 1000;
-      durationLabel = '1 hora';
-    } else if (codeDurationKey === '24h') {
-      addMs = 24 * 60 * 60 * 1000;
-      durationLabel = '24 horas';
-    } else if (codeDurationKey === '7d') {
-      addMs = 7 * 24 * 60 * 60 * 1000;
-      durationLabel = '7 días';
-    } else if (codeDurationKey === '30d') {
-      addMs = 30 * 24 * 60 * 60 * 1000;
-      durationLabel = '30 días';
-    } else {
-      const mins = parseInt(codeCustomMinutes.replace(/\D/g, ''), 10);
-      if (!Number.isFinite(mins) || mins <= 0 || mins > 525600) {
-        setPanelSuccess(null);
-        setPanelError('Ingresa minutos válidos (1 a 525600).');
-        return;
-      }
-      addMs = mins * 60 * 1000;
-      durationLabel = `${mins} min`;
+    const parsed = parseDurationMs(codeAmount, codeUnit);
+    if (!parsed) {
+      setPanelSuccess(null);
+      setPanelError('Ingresa un tiempo válido entre 1 segundo y 365 días.');
+      return;
     }
 
     setActivatingByCode(true);
@@ -373,8 +437,7 @@ export default function AccountAccessModal({
       }
 
       const baseMs = target.active && target.expiresAtMs > Date.now() ? target.expiresAtMs : Date.now();
-      const nextExpiresAtMs = Math.floor(baseMs + addMs);
-      const path = `users/${target.uid}`;
+      const nextExpiresAtMs = Math.floor(baseMs + parsed.ms);
       const patch: Record<string, unknown> = {
         active: true,
         expiresAtMs: nextExpiresAtMs,
@@ -393,8 +456,7 @@ export default function AccountAccessModal({
         )
       );
       setCodeInput('');
-      setCodeCustomMinutes('');
-      setPanelSuccess(`Activado ${target.email} (${normalized}) por ${durationLabel}.`);
+      setPanelSuccess(`Activado ${target.email} (${normalized}) por ${parsed.label}.`);
     } catch (err) {
       try {
         handleFirestoreError(err, OperationType.WRITE, 'users');
@@ -429,6 +491,199 @@ export default function AccountAccessModal({
         // Logged structured error above
       }
       setPanelError('No se pudo desactivar al usuario.');
+    } finally {
+      setActionBusyUid(null);
+    }
+  };
+
+  const handleToggleBlockAccount = async (target: UserProfile) => {
+    if (!isAdmin || actionBusyUid) return;
+    const nextBlocked = !target.blocked;
+    setActionBusyUid(target.uid);
+    setPanelError(null);
+    setPanelSuccess(null);
+    const path = `users/${target.uid}`;
+    try {
+      await updateDoc(doc(db, 'users', target.uid), {
+        blocked: nextBlocked,
+        updatedAt: serverTimestamp(),
+      });
+      setUsersList((prev) =>
+        prev.map((u) => (u.uid === target.uid ? { ...u, blocked: nextBlocked } : u))
+      );
+      setPanelSuccess(
+        nextBlocked
+          ? `Cuenta ${target.email} bloqueada.`
+          : `Cuenta ${target.email} desbloqueada.`
+      );
+    } catch (err) {
+      try {
+        handleFirestoreError(err, OperationType.UPDATE, path);
+      } catch {
+        // Logged structured error above
+      }
+      setPanelError('No se pudo cambiar el estado de bloqueo de la cuenta.');
+    } finally {
+      setActionBusyUid(null);
+    }
+  };
+
+  const handleToggleUserDevices = async (targetUid: string) => {
+    if (expandedDevicesUid === targetUid) {
+      setExpandedDevicesUid(null);
+      return;
+    }
+    setExpandedDevicesUid(targetUid);
+    setUserDevicesLoadingUid(targetUid);
+    setPanelError(null);
+    try {
+      const items = await loadDevicesForUser(targetUid);
+      setUserDevicesMap((prev) => ({ ...prev, [targetUid]: items }));
+    } catch {
+      setPanelError('No se pudieron cargar los dispositivos de este usuario.');
+    } finally {
+      setUserDevicesLoadingUid(null);
+    }
+  };
+
+  const handleToggleDeviceBlock = async (target: UserProfile, device: DeviceRecord) => {
+    if (!isAdmin || actionBusyUid) return;
+    const nextBlocked = !device.blocked;
+    setActionBusyUid(target.uid);
+    setPanelError(null);
+    setPanelSuccess(null);
+    const path = `users/${target.uid}/devices/${device.deviceId}`;
+    try {
+      await updateDoc(doc(db, 'users', target.uid, 'devices', device.deviceId), {
+        blocked: nextBlocked,
+        lastSeenAt: serverTimestamp(),
+      });
+      setUserDevicesMap((prev) => ({
+        ...prev,
+        [target.uid]: (prev[target.uid] || []).map((d) =>
+          d.deviceId === device.deviceId ? { ...d, blocked: nextBlocked } : d
+        ),
+      }));
+
+      if (nextBlocked && target.activeDeviceId === device.deviceId) {
+        await updateDoc(doc(db, 'users', target.uid), {
+          activeDeviceId: '',
+          activeDeviceLabel: '',
+          updatedAt: serverTimestamp(),
+        });
+        setUsersList((prev) =>
+          prev.map((u) =>
+            u.uid === target.uid ? { ...u, activeDeviceId: '', activeDeviceLabel: '' } : u
+          )
+        );
+      }
+
+      setPanelSuccess(
+        nextBlocked
+          ? `Dispositivo "${device.label}" bloqueado.`
+          : `Dispositivo "${device.label}" desbloqueado.`
+      );
+    } catch (err) {
+      try {
+        handleFirestoreError(err, OperationType.UPDATE, path);
+      } catch {
+        // Logged structured error above
+      }
+      setPanelError('No se pudo actualizar el bloqueo del dispositivo.');
+    } finally {
+      setActionBusyUid(null);
+    }
+  };
+
+  const handleBindDevice = async (target: UserProfile, device: DeviceRecord) => {
+    if (!isAdmin || actionBusyUid) return;
+    setActionBusyUid(target.uid);
+    setPanelError(null);
+    setPanelSuccess(null);
+    try {
+      if (device.blocked) {
+        await updateDoc(doc(db, 'users', target.uid, 'devices', device.deviceId), {
+          blocked: false,
+          lastSeenAt: serverTimestamp(),
+        });
+      }
+      await updateDoc(doc(db, 'users', target.uid), {
+        activeDeviceId: device.deviceId,
+        activeDeviceLabel: device.label,
+        updatedAt: serverTimestamp(),
+      });
+      setUsersList((prev) =>
+        prev.map((u) =>
+          u.uid === target.uid
+            ? { ...u, activeDeviceId: device.deviceId, activeDeviceLabel: device.label }
+            : u
+        )
+      );
+      setUserDevicesMap((prev) => ({
+        ...prev,
+        [target.uid]: (prev[target.uid] || []).map((d) =>
+          d.deviceId === device.deviceId ? { ...d, blocked: false } : d
+        ),
+      }));
+      setPanelSuccess(`Ahora "${device.label}" es el único dispositivo autorizado.`);
+    } catch (err) {
+      try {
+        handleFirestoreError(err, OperationType.UPDATE, `users/${target.uid}`);
+      } catch {
+        // Logged structured error above
+      }
+      setPanelError('No se pudo vincular este dispositivo.');
+    } finally {
+      setActionBusyUid(null);
+    }
+  };
+
+  const handleReleaseActiveDevice = async (target: UserProfile) => {
+    if (!isAdmin || actionBusyUid) return;
+    setActionBusyUid(target.uid);
+    setPanelError(null);
+    setPanelSuccess(null);
+    try {
+      await updateDoc(doc(db, 'users', target.uid), {
+        activeDeviceId: '',
+        activeDeviceLabel: '',
+        updatedAt: serverTimestamp(),
+      });
+      setUsersList((prev) =>
+        prev.map((u) =>
+          u.uid === target.uid ? { ...u, activeDeviceId: '', activeDeviceLabel: '' } : u
+        )
+      );
+      setPanelSuccess(`Dispositivo liberado para ${target.email}.`);
+    } catch (err) {
+      try {
+        handleFirestoreError(err, OperationType.UPDATE, `users/${target.uid}`);
+      } catch {
+        // Logged structured error above
+      }
+      setPanelError('No se pudo liberar el dispositivo.');
+    } finally {
+      setActionBusyUid(null);
+    }
+  };
+
+  const handleDeleteDevice = async (targetUid: string, deviceId: string) => {
+    if (!isAdmin || actionBusyUid) return;
+    setActionBusyUid(targetUid);
+    setPanelError(null);
+    try {
+      await deleteDoc(doc(db, 'users', targetUid, 'devices', deviceId));
+      setUserDevicesMap((prev) => ({
+        ...prev,
+        [targetUid]: (prev[targetUid] || []).filter((d) => d.deviceId !== deviceId),
+      }));
+    } catch (err) {
+      try {
+        handleFirestoreError(err, OperationType.DELETE, `users/${targetUid}/devices/${deviceId}`);
+      } catch {
+        // Logged structured error above
+      }
+      setPanelError('No se pudo eliminar el registro del dispositivo.');
     } finally {
       setActionBusyUid(null);
     }
@@ -498,7 +753,7 @@ export default function AccountAccessModal({
       onClick={onClose}
     >
       <div
-        className="flex max-h-[88vh] w-full max-w-[540px] flex-col overflow-hidden rounded-xl border border-[#3f3f4e] bg-[#252531] text-white shadow-2xl"
+        className="flex max-h-[88vh] w-full max-w-[560px] flex-col overflow-hidden rounded-xl border border-[#3f3f4e] bg-[#252531] text-white shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -508,7 +763,7 @@ export default function AccountAccessModal({
               Dueño Moderator CRXZ
             </h3>
             <p className="mt-0.5 text-xs text-[#a8a8b3]">
-              {isAdmin ? 'Panel de desarrollador y control de tiempo' : 'Estado de acceso e historial'}
+              {isAdmin ? 'Panel de desarrollador, tiempo y dispositivos' : 'Estado de acceso e historial'}
             </p>
           </div>
           <button
@@ -635,6 +890,12 @@ export default function AccountAccessModal({
                       Vencimiento: <span className="text-[#d7d7d9]">{formatExpiryDate(profile.expiresAtMs)}</span>
                     </div>
                   )}
+                  {profile?.activeDeviceLabel && (
+                    <div className="mt-1.5 text-[11px] text-[#a8a8b3]">
+                      Dispositivo autorizado:{' '}
+                      <span className="font-medium text-[#d7d7d9]">{profile.activeDeviceLabel}</span>
+                    </div>
+                  )}
                   <div className="mt-3 flex items-center justify-between gap-2 rounded-md border border-[#3f3f4e] bg-[#1e1e26] px-3 py-2">
                     <div className="min-w-0">
                       <div className="text-[10px] uppercase tracking-wider text-[#a8a8b3]">
@@ -653,7 +914,7 @@ export default function AccountAccessModal({
                     </button>
                   </div>
                   <p className="mt-3 text-[11px] text-[#9c9ca6]">
-                    Solo el dueño puede activar o modificar tu tiempo de acceso.
+                    Solo el dueño puede activar o modificar tu tiempo de acceso. Tu cuenta está vinculada a un solo dispositivo.
                   </p>
                 </div>
               )}
@@ -703,7 +964,7 @@ export default function AccountAccessModal({
                     className="rounded-lg border border-[#e4372e]/35 bg-[#1b1b25] p-3.5"
                   >
                     <div className="mb-2 text-xs font-bold text-white">
-                      Activar usuario por código
+                      Activar usuario por código (1 seg hasta 365 días)
                     </div>
                     <div className="flex flex-col gap-2 sm:flex-row">
                       <input
@@ -713,41 +974,34 @@ export default function AccountAccessModal({
                         onChange={(e) => setCodeInput(e.target.value.toUpperCase())}
                         className="h-9 flex-1 rounded border border-[#3f3f4e] bg-[#353542] px-3 text-xs font-semibold uppercase tracking-wider text-white placeholder:font-normal placeholder:tracking-normal placeholder:text-[#9c9ca6] outline-none focus:border-[#e4372e]"
                       />
-                      <select
-                        value={codeDurationKey}
-                        onChange={(e) =>
-                          setCodeDurationKey(
-                            e.target.value as '1h' | '24h' | '7d' | '30d' | 'custom'
-                          )
-                        }
-                        className="h-9 rounded border border-[#3f3f4e] bg-[#353542] px-2.5 text-xs font-medium text-white outline-none focus:border-[#e4372e]"
-                      >
-                        <option value="1h">+1 hora</option>
-                        <option value="24h">+24 horas</option>
-                        <option value="7d">+7 días</option>
-                        <option value="30d">+30 días</option>
-                        <option value="custom">Minutos</option>
-                      </select>
-                      <button
-                        type="submit"
-                        disabled={activatingByCode}
-                        className="h-9 cursor-pointer rounded border-none bg-[#e4372e] px-4 text-xs font-bold text-white hover:bg-[#cf2f27] disabled:opacity-50"
-                      >
-                        {activatingByCode ? 'Activando...' : 'Activar'}
-                      </button>
+                      <div className="flex gap-1.5">
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          placeholder="Cant."
+                          value={codeAmount}
+                          onChange={(e) => setCodeAmount(e.target.value.replace(/\D/g, ''))}
+                          className="h-9 w-[66px] rounded border border-[#3f3f4e] bg-[#353542] px-2 text-center text-xs font-semibold text-white outline-none focus:border-[#e4372e]"
+                        />
+                        <select
+                          value={codeUnit}
+                          onChange={(e) => setCodeUnit(e.target.value as DurationUnit)}
+                          className="h-9 rounded border border-[#3f3f4e] bg-[#353542] px-2 text-xs font-medium text-white outline-none focus:border-[#e4372e]"
+                        >
+                          <option value="s">Segundos</option>
+                          <option value="m">Minutos</option>
+                          <option value="h">Horas</option>
+                          <option value="d">Días</option>
+                        </select>
+                        <button
+                          type="submit"
+                          disabled={activatingByCode}
+                          className="h-9 shrink-0 cursor-pointer rounded border-none bg-[#e4372e] px-3.5 text-xs font-bold text-white hover:bg-[#cf2f27] disabled:opacity-50"
+                        >
+                          {activatingByCode ? '...' : 'Activar'}
+                        </button>
+                      </div>
                     </div>
-                    {codeDurationKey === 'custom' && (
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        placeholder="Cantidad de minutos (ej: 120)"
-                        value={codeCustomMinutes}
-                        onChange={(e) =>
-                          setCodeCustomMinutes(e.target.value.replace(/\D/g, ''))
-                        }
-                        className="mt-2 h-8 w-full rounded border border-[#3f3f4e] bg-[#353542] px-3 text-xs text-white placeholder:text-[#9c9ca6] outline-none focus:border-[#e4372e]"
-                      />
-                    )}
                   </form>
 
                   {usersLoading ? (
@@ -764,8 +1018,11 @@ export default function AccountAccessModal({
                       const uMsLeft =
                         u.active && u.expiresAtMs > nowMs ? u.expiresAtMs - nowMs : 0;
                       const isExpanded = expandedUid === u.uid;
+                      const isDevicesExpanded = expandedDevicesUid === u.uid;
                       const uQueries = userQueriesMap[u.uid] || [];
+                      const uDevices = userDevicesMap[u.uid] || [];
                       const isBusy = actionBusyUid === u.uid;
+                      const uUnit = customUnitByUid[u.uid] || 's';
 
                       return (
                         <div
@@ -814,59 +1071,216 @@ export default function AccountAccessModal({
                           </div>
 
                           {!uIsAdmin && (
+                            <div className="mt-1.5 text-[11px] text-[#9c9ca6]">
+                              Dispositivo autorizado:{' '}
+                              <span className="font-medium text-[#d7d7d9]">
+                                {u.activeDeviceLabel || 'Sin vincular'}
+                              </span>
+                            </div>
+                          )}
+
+                          {!uIsAdmin && (
                             <div className="mt-3 flex flex-col gap-2 border-t border-[#323240] pt-3">
                               <div className="flex flex-wrap gap-1.5">
                                 {[
+                                  { label: '+1m', ms: 60 * 1000 },
                                   { label: '+1h', ms: 60 * 60 * 1000 },
                                   { label: '+24h', ms: 24 * 60 * 60 * 1000 },
                                   { label: '+7d', ms: 7 * 24 * 60 * 60 * 1000 },
                                   { label: '+30d', ms: 30 * 24 * 60 * 60 * 1000 },
+                                  { label: '+365d', ms: 365 * 24 * 60 * 60 * 1000 },
                                 ].map((preset) => (
                                   <button
                                     key={preset.label}
                                     type="button"
                                     disabled={isBusy}
-                                    onClick={() => void handleAddDuration(u, preset.ms)}
-                                    className="cursor-pointer rounded border border-[#3f3f4e] bg-[#2a2a38] px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:border-[#e4372e] hover:bg-[#353546] disabled:opacity-50"
+                                    onClick={() => void handleAddDuration(u, preset.ms, preset.label)}
+                                    className="cursor-pointer rounded border border-[#3f3f4e] bg-[#2a2a38] px-2 py-1 text-[11px] font-semibold text-white transition-colors hover:border-[#e4372e] hover:bg-[#353546] disabled:opacity-50"
                                   >
                                     {preset.label}
                                   </button>
                                 ))}
-                                <button
-                                  type="button"
-                                  disabled={isBusy}
-                                  onClick={() => void handleDeactivateUser(u)}
-                                  className="ml-auto cursor-pointer rounded border border-[#e4372e]/50 bg-[#e4372e]/15 px-2.5 py-1 text-[11px] font-semibold text-[#fca5a5] transition-colors hover:bg-[#e4372e] hover:text-white disabled:opacity-50"
-                                >
-                                  Desactivar
-                                </button>
                               </div>
-                              <div className="flex items-center gap-2">
+                              <div className="flex flex-wrap items-center gap-1.5">
                                 <input
                                   type="text"
                                   inputMode="numeric"
-                                  placeholder="Minutos personalizados"
-                                  value={customMinutesByUid[u.uid] || ''}
+                                  placeholder="Cantidad"
+                                  value={customAmountByUid[u.uid] || ''}
                                   onChange={(e) =>
-                                    setCustomMinutesByUid((prev) => ({
+                                    setCustomAmountByUid((prev) => ({
                                       ...prev,
                                       [u.uid]: e.target.value.replace(/\D/g, ''),
                                     }))
                                   }
-                                  className="h-8 flex-1 rounded border border-[#3f3f4e] bg-[#353542] px-2.5 text-xs text-white placeholder:text-[#9c9ca6] outline-none focus:border-[#e4372e]"
+                                  className="h-8 min-w-[72px] flex-1 rounded border border-[#3f3f4e] bg-[#353542] px-2.5 text-xs text-white placeholder:text-[#9c9ca6] outline-none focus:border-[#e4372e]"
                                 />
+                                <select
+                                  value={uUnit}
+                                  onChange={(e) =>
+                                    setCustomUnitByUid((prev) => ({
+                                      ...prev,
+                                      [u.uid]: e.target.value as DurationUnit,
+                                    }))
+                                  }
+                                  className="h-8 rounded border border-[#3f3f4e] bg-[#353542] px-2 text-xs text-white outline-none focus:border-[#e4372e]"
+                                >
+                                  <option value="s">Segundos</option>
+                                  <option value="m">Minutos</option>
+                                  <option value="h">Horas</option>
+                                  <option value="d">Días</option>
+                                </select>
                                 <button
                                   type="button"
                                   disabled={isBusy}
-                                  onClick={() => void handleAddCustomMinutes(u)}
-                                  className="h-8 cursor-pointer rounded border-none bg-[#e4372e] px-3 text-xs font-semibold text-white hover:bg-[#cf2f27] disabled:opacity-50"
+                                  onClick={() => void handleAddCustomDuration(u)}
+                                  className="h-8 shrink-0 cursor-pointer rounded border-none bg-[#e4372e] px-3 text-xs font-semibold text-white hover:bg-[#cf2f27] disabled:opacity-50"
                                 >
                                   Añadir
+                                </button>
+                              </div>
+                              <div className="flex flex-wrap gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => void handleDeactivateUser(u)}
+                                  className="cursor-pointer rounded border border-[#3f3f4e] bg-[#2a2a38] px-2.5 py-1 text-[11px] font-semibold text-[#d7d7d9] transition-colors hover:border-[#e4372e] hover:text-white disabled:opacity-50"
+                                >
+                                  Quitar tiempo
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => void handleToggleBlockAccount(u)}
+                                  className={`cursor-pointer rounded border px-2.5 py-1 text-[11px] font-semibold transition-colors disabled:opacity-50 ${
+                                    u.blocked
+                                      ? 'border-[#10b981]/50 bg-[#10b981]/15 text-[#6ee7b7] hover:bg-[#10b981] hover:text-white'
+                                      : 'border-[#e4372e]/50 bg-[#e4372e]/15 text-[#fca5a5] hover:bg-[#e4372e] hover:text-white'
+                                  }`}
+                                >
+                                  {u.blocked ? 'Desbloquear cuenta' : 'Bloquear cuenta'}
                                 </button>
                               </div>
                             </div>
                           )}
 
+                          {/* Dispositivos (solo 1 dispositivo permitido) */}
+                          {!uIsAdmin && (
+                            <div className="mt-2.5 border-t border-[#323240] pt-2.5">
+                              <button
+                                type="button"
+                                onClick={() => void handleToggleUserDevices(u.uid)}
+                                className="flex w-full cursor-pointer items-center justify-between border-none bg-transparent p-0 text-xs font-semibold text-[#d7d7d9] hover:text-white"
+                              >
+                                <span>
+                                  {isDevicesExpanded ? 'Ocultar dispositivos' : 'Ver dispositivos'}
+                                </span>
+                                <span className="text-[10px] text-[#a8a8b3]">
+                                  {isDevicesExpanded ? '▲' : '▼'}
+                                </span>
+                              </button>
+
+                              {isDevicesExpanded && (
+                                <div className="mt-2.5 flex flex-col gap-1.5">
+                                  {u.activeDeviceId && (
+                                    <div className="flex items-center justify-between rounded border border-[#10b981]/30 bg-[#10b981]/10 px-2.5 py-1.5 text-[11px] text-[#6ee7b7]">
+                                      <span className="truncate">
+                                        Vinculado: <strong>{u.activeDeviceLabel || u.activeDeviceId}</strong>
+                                      </span>
+                                      <button
+                                        type="button"
+                                        disabled={isBusy}
+                                        onClick={() => void handleReleaseActiveDevice(u)}
+                                        className="ml-2 shrink-0 cursor-pointer rounded border border-[#10b981]/40 bg-transparent px-2 py-0.5 text-[10px] font-semibold text-[#6ee7b7] hover:bg-[#10b981]/20 disabled:opacity-50"
+                                      >
+                                        Liberar
+                                      </button>
+                                    </div>
+                                  )}
+
+                                  {userDevicesLoadingUid === u.uid ? (
+                                    <div className="py-2 text-xs text-[#a8a8b3]">
+                                      Cargando dispositivos...
+                                    </div>
+                                  ) : uDevices.length === 0 ? (
+                                    <div className="py-2 text-xs text-[#9c9ca6]">
+                                      Aún no hay dispositivos registrados.
+                                    </div>
+                                  ) : (
+                                    uDevices.map((dev) => {
+                                      const isBound = u.activeDeviceId === dev.deviceId;
+                                      return (
+                                        <div
+                                          key={dev.deviceId}
+                                          className="flex flex-col gap-2 rounded border border-[#323240] bg-[#252531] px-2.5 py-2 text-xs"
+                                        >
+                                          <div className="flex items-start justify-between gap-2">
+                                            <div className="min-w-0">
+                                              <div className="truncate font-semibold text-white">
+                                                {dev.label}
+                                              </div>
+                                              <div className="text-[10px] text-[#9c9ca6]">
+                                                {dev.screen} · {dev.timezone} · {formatTimestamp(dev.lastSeenAt)}
+                                              </div>
+                                            </div>
+                                            <span
+                                              className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-semibold ${
+                                                dev.blocked
+                                                  ? 'border-[#e4372e]/50 bg-[#e4372e]/20 text-[#fca5a5]'
+                                                  : isBound
+                                                    ? 'border-[#10b981]/40 bg-[#10b981]/10 text-[#6ee7b7]'
+                                                    : 'border-[#f59e0b]/40 bg-[#f59e0b]/10 text-[#fcd34d]'
+                                              }`}
+                                            >
+                                              {dev.blocked
+                                                ? 'Bloqueado'
+                                                : isBound
+                                                  ? 'Autorizado'
+                                                  : 'Otro'}
+                                            </span>
+                                          </div>
+                                          <div className="flex flex-wrap gap-1.5">
+                                            {!isBound && !dev.blocked && (
+                                              <button
+                                                type="button"
+                                                disabled={isBusy}
+                                                onClick={() => void handleBindDevice(u, dev)}
+                                                className="cursor-pointer rounded border border-[#10b981]/40 bg-[#10b981]/15 px-2 py-0.5 text-[10px] font-semibold text-[#6ee7b7] hover:bg-[#10b981] hover:text-white disabled:opacity-50"
+                                              >
+                                                Autorizar este
+                                              </button>
+                                            )}
+                                            <button
+                                              type="button"
+                                              disabled={isBusy}
+                                              onClick={() => void handleToggleDeviceBlock(u, dev)}
+                                              className={`cursor-pointer rounded border px-2 py-0.5 text-[10px] font-semibold disabled:opacity-50 ${
+                                                dev.blocked
+                                                  ? 'border-[#10b981]/40 bg-[#10b981]/15 text-[#6ee7b7] hover:bg-[#10b981] hover:text-white'
+                                                  : 'border-[#e4372e]/40 bg-[#e4372e]/15 text-[#fca5a5] hover:bg-[#e4372e] hover:text-white'
+                                              }`}
+                                            >
+                                              {dev.blocked ? 'Desbloquear' : 'Bloquear'}
+                                            </button>
+                                            <button
+                                              type="button"
+                                              disabled={isBusy}
+                                              onClick={() => void handleDeleteDevice(u.uid, dev.deviceId)}
+                                              className="cursor-pointer rounded border border-[#3f3f4e] bg-transparent px-2 py-0.5 text-[10px] text-[#a8a8b3] hover:border-[#e4372e] hover:text-[#fca5a5] disabled:opacity-50"
+                                            >
+                                              Eliminar
+                                            </button>
+                                          </div>
+                                        </div>
+                                      );
+                                    })
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          {/* Historial de consultas */}
                           <div className="mt-2.5 border-t border-[#323240] pt-2.5">
                             <button
                               type="button"

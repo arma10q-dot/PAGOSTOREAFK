@@ -3,11 +3,15 @@ import type { User } from 'firebase/auth';
 import { generateAccessCode } from '../firebase';
 import type { UserProfile } from './AccountAccessModal';
 
+export type AccessBlockReason = 'account-blocked' | 'device-blocked' | 'device-mismatch' | null;
+
 interface AccessGateProps {
   authReady: boolean;
   user: User | null;
   profile: UserProfile | null;
   authError: string | null;
+  blockReason?: AccessBlockReason;
+  localDeviceLabel?: string;
   onSignIn: () => Promise<void>;
   onSignOut: () => Promise<void>;
 }
@@ -17,6 +21,8 @@ export default function AccessGate({
   user,
   profile,
   authError,
+  blockReason = null,
+  localDeviceLabel,
   onSignIn,
   onSignOut,
 }: AccessGateProps) {
@@ -34,6 +40,28 @@ export default function AccessGate({
 
   const userCode = user ? profile?.accessCode || generateAccessCode(user.uid) : '';
   const isExpired = Boolean(profile && profile.expiresAtMs > 0 && profile.expiresAtMs <= Date.now());
+
+  const badgeLabel =
+    blockReason === 'account-blocked'
+      ? 'Bloqueado'
+      : blockReason === 'device-blocked'
+        ? 'Dispositivo bloqueado'
+        : blockReason === 'device-mismatch'
+          ? 'Otro dispositivo'
+          : isExpired
+            ? 'Expirado'
+            : 'Sin activar';
+
+  const isDangerBadge = Boolean(blockReason) || isExpired;
+
+  const statusMessage =
+    blockReason === 'account-blocked'
+      ? 'Tu cuenta fue bloqueada por el dueño. Comunícate con él para revisar tu acceso.'
+      : blockReason === 'device-blocked'
+        ? 'Este dispositivo fue bloqueado por el dueño y no puede abrir la cuenta.'
+        : blockReason === 'device-mismatch'
+          ? 'Esta cuenta ya está vinculada a otro dispositivo. Si cambiaste de teléfono o PC, pide al dueño liberar el dispositivo anterior.'
+          : 'Envía este código al dueño para activar tu tiempo. La página se desbloqueará automáticamente cuando tu cuenta sea activada.';
 
   const handleCopyCode = async () => {
     if (!userCode) return;
@@ -120,14 +148,30 @@ export default function AccessGate({
                 </div>
                 <span
                   className={`shrink-0 rounded border px-2 py-0.5 text-[10px] font-semibold ${
-                    isExpired
+                    isDangerBadge
                       ? 'border-[#e4372e]/40 bg-[#e4372e]/10 text-[#fca5a5]'
                       : 'border-[#3f3f4e] bg-[#2a2a36] text-[#d7d7d9]'
                   }`}
                 >
-                  {isExpired ? 'Expirado' : 'Sin activar'}
+                  {badgeLabel}
                 </span>
               </div>
+
+              {blockReason && (
+                <div className="rounded-lg border border-[#e4372e]/40 bg-[#e4372e]/10 px-3.5 py-3 text-xs leading-relaxed text-[#fca5a5]">
+                  {blockReason === 'device-mismatch' && profile?.activeDeviceLabel && (
+                    <div className="mb-1 text-white">
+                      Dispositivo autorizado:{' '}
+                      <strong className="font-semibold">{profile.activeDeviceLabel}</strong>
+                    </div>
+                  )}
+                  {localDeviceLabel && (
+                    <div className="text-[#d7d7d9]">
+                      Este equipo: <strong className="text-white">{localDeviceLabel}</strong>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {authError && (
                 <p className="rounded-md border border-[#e4372e]/40 bg-[#e4372e]/10 px-3 py-2 text-xs text-[#fca5a5]">
@@ -155,7 +199,7 @@ export default function AccessGate({
               </div>
 
               <p className="text-center text-xs leading-relaxed text-[#a8a8b3]">
-                Envía este código al dueño para activar tu tiempo. La página se desbloqueará automáticamente cuando tu cuenta sea activada.
+                {statusMessage}
               </p>
 
               <button
