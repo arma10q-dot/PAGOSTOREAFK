@@ -54,7 +54,7 @@
 .bg-bg-popup { background-color: var(--bg-popup); }
 
 html, body {
-  overflow-x: hidden;
+  overflow-x: clip;
   max-width: 100%;
 }
 
@@ -504,7 +504,7 @@ body {
   position: sticky;
   bottom: 0;
   left: 0;
-  z-index: 9;
+  z-index: 50;
   width: 100%;
   background: #1b1b25;
   border-top: 1px solid #2c2c38;
