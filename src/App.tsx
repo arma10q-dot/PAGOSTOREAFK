@@ -21,6 +21,7 @@ import RegionModal, { REGIONS, RegionFlag, RegionItem } from './components/Regio
 import AccountAccessModal, { type DeviceRecord, type UserProfile } from './components/AccountAccessModal';
 import AccessGate, { type AccessBlockReason } from './components/AccessGate';
 import DevToolsGuard from './components/DevToolsGuard';
+import TermsOfServicePage from './components/TermsOfServicePage';
 import { getLocalDeviceInfo } from './utils/device';
 import {
   auth,
@@ -211,13 +212,6 @@ function formatSaldo(saldo: number): string {
 
 const BANNER_SLIDES = [
   {
-    id: 'kingfisher',
-    src: 'https://cdn-gop.garenanow.com/gop/app/0000/100/067/redirects/0000/000/025/es/redirect_pc_banner.png',
-    alt: 'Kingfisher - Rayo de luna Lanzamiento anticipado',
-    href: '/redirect/25?app=100067',
-    external: true,
-  },
-  {
     id: 'bonus',
     src: 'https://contentgarena-a.akamaihd.net/GOP/newshop_banners/AFBFF1E76C41E78C.jpg?v=1768501671',
     alt: '+10% ¡Bonus de diamantes todos los días!',
@@ -286,6 +280,7 @@ export default function App() {
   );
   const [selectedLang, setSelectedLang] = useState<'ES' | 'EN'>('ES');
   const [showRegionModal, setShowRegionModal] = useState(false);
+  const [showTermsPage, setShowTermsPage] = useState(false);
 
   const OWNER_CONFIG_KEY = 'pagostore_owner_paypal_config';
   const readOwnerConfig = (): { avatar: string | null; saldo: number; strike: boolean } => {
@@ -342,9 +337,6 @@ export default function App() {
     if (!fbUser || isUserAdmin || !userProfile) return null;
     if (userProfile.blocked) return 'account-blocked';
     if (deviceBlocked) return 'device-blocked';
-    if (userProfile.activeDeviceId && userProfile.activeDeviceId !== localDevice.deviceId) {
-      return 'device-mismatch';
-    }
     return null;
   })();
   const hasActiveAccess =
@@ -404,7 +396,6 @@ export default function App() {
       const shouldBeAdmin = isAdminEmail(u.email) && u.emailVerified;
 
       const userCode = generateAccessCode(u.uid);
-      let userNeedsDeviceBind = false;
 
       try {
         const snap = await getDoc(userRef);
@@ -419,8 +410,8 @@ export default function App() {
             expiresAtMs: 0,
             totalQueries: 0,
             blocked: false,
-            activeDeviceId: shouldBeAdmin ? '' : localDevice.deviceId,
-            activeDeviceLabel: shouldBeAdmin ? '' : localDevice.label,
+            activeDeviceId: '',
+            activeDeviceLabel: '',
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           };
@@ -437,9 +428,6 @@ export default function App() {
           }
           if (!existing.accessCode) {
             patch.accessCode = userCode;
-          }
-          if (!shouldBeAdmin && !existing.activeDeviceId && !existing.blocked) {
-            userNeedsDeviceBind = true;
           }
           if (shouldBeAdmin && (existing.role !== 'admin' || !existing.active)) {
             patch.role = 'admin';
@@ -458,7 +446,6 @@ export default function App() {
         }
       }
 
-      let localDevBlocked = false;
       if (!shouldBeAdmin) {
         try {
           const devSnap = await getDoc(deviceRef);
@@ -475,8 +462,7 @@ export default function App() {
               lastSeenAt: serverTimestamp(),
             });
           } else {
-            localDevBlocked = Boolean((devSnap.data() as DeviceRecord).blocked);
-            setDeviceBlocked(localDevBlocked);
+            setDeviceBlocked(Boolean((devSnap.data() as DeviceRecord).blocked));
             await updateDoc(deviceRef, {
               label: localDevice.label,
               platform: localDevice.platform,
@@ -494,18 +480,6 @@ export default function App() {
             );
           } catch {
             // Structured error logged above
-          }
-        }
-
-        if (!localDevBlocked && userNeedsDeviceBind) {
-          try {
-            await updateDoc(userRef, {
-              activeDeviceId: localDevice.deviceId,
-              activeDeviceLabel: localDevice.label,
-              updatedAt: serverTimestamp(),
-            });
-          } catch {
-            // Non-blocking: another device may have bound first
           }
         }
 
@@ -1245,11 +1219,11 @@ export default function App() {
                   <img
                     className="h-11 w-11 lg:h-[72px] lg:w-[72px]"
                     src="https://cdn-gop.garenanow.com/gop/app/0000/100/067/icon.png"
-                    alt="Tiro libre"
+                    alt="Free Fire"
                   />
                   <div className="ms-3 flex flex-col items-start lg:ms-5">
                     <h1 className="mb-1 text-base/none font-semibold text-white lg:text-2xl/none">
-                      Tiro libre
+                      Free Fire
                     </h1>
                     <div className="flex items-center rounded border border-white/50 bg-black/[0.65] px-1.5 py-[5px] text-xs/none font-normal text-white lg:text-sm/none">
                       <svg
@@ -1300,25 +1274,6 @@ export default function App() {
                     <div className="text-sm/none">
                       <div className="break-words text-sm/[22px] font-medium md:text-base/[22px]">
                         ¡LA RULETA DE LA SUERTE REGRESÓ! No olvides iniciar sesión diariamente para recibir un giro GRATIS!
-                      </div>
-                    </div>
-                  </a>
-                  <a
-                    className="min-w-0"
-                    href="/redirect/25?app=100067"
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    <div className="relative mb-3 w-full pt-[28.048%]">
-                      <img
-                        className="pointer-events-none absolute inset-0 block h-full w-full rounded-md object-cover"
-                        src="https://cdn-gop.garenanow.com/gop/app/0000/100/067/redirects/0000/000/025/es/redirect_special_event_entry.png"
-                        alt="Kingfisher - Rayo de luna Lanzamiento anticipado"
-                      />
-                    </div>
-                    <div className="text-sm/none">
-                      <div className="break-words text-sm/[22px] font-medium md:text-base/[22px]">
-                        Kingfisher - Rayo de luna Lanzamiento anticipado
                       </div>
                     </div>
                   </a>
@@ -1903,7 +1858,14 @@ export default function App() {
                 Help Center
               </a>
               <span className="text-[#4a4a55]">|</span>
-              <a href="#terminos" onClick={(e) => e.preventDefault()} className="text-[#9a9aa8] no-underline transition-colors hover:text-white">
+              <a
+                href="#terminos"
+                onClick={(e) => {
+                  e.preventDefault();
+                  setShowTermsPage(true);
+                }}
+                className="text-[#9a9aa8] no-underline transition-colors hover:text-white"
+              >
                 Términos y Condiciones
               </a>
               <span className="text-[#4a4a55]">|</span>
@@ -2106,7 +2068,14 @@ export default function App() {
                     Help Center
                   </a>
                   <span className="text-[#3f3f4c]">|</span>
-                  <a href="#terminos" onClick={(e) => e.preventDefault()} className="text-[#7c7c88] no-underline hover:text-white">
+                  <a
+                    href="#terminos"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      setShowTermsPage(true);
+                    }}
+                    className="text-[#7c7c88] no-underline hover:text-white"
+                  >
                     Términos y Condiciones
                   </a>
                   <span className="text-[#3f3f4c]">|</span>
@@ -2462,7 +2431,14 @@ export default function App() {
                     Help Center
                   </a>
                   <span className="text-[#3f3f4c]">|</span>
-                  <a href="#terminos" onClick={(e) => e.preventDefault()} className="text-[#7c7c88] no-underline hover:text-white">
+                  <a
+                    href="#terminos"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      setShowTermsPage(true);
+                    }}
+                    className="text-[#7c7c88] no-underline hover:text-white"
+                  >
                     Términos y Condiciones
                   </a>
                   <span className="text-[#3f3f4c]">|</span>
@@ -2853,6 +2829,8 @@ export default function App() {
         onSignOut={handleGoogleSignOut}
         authError={authError}
       />
+
+      {showTermsPage && <TermsOfServicePage onClose={() => setShowTermsPage(false)} />}
 
       <DevToolsGuard />
     </>

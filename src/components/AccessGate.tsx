@@ -3,7 +3,7 @@ import type { User } from 'firebase/auth';
 import { generateAccessCode } from '../firebase';
 import type { UserProfile } from './AccountAccessModal';
 
-export type AccessBlockReason = 'account-blocked' | 'device-blocked' | 'device-mismatch' | null;
+export type AccessBlockReason = 'account-blocked' | 'device-blocked' | null;
 
 interface AccessGateProps {
   authReady: boolean;
@@ -46,11 +46,9 @@ export default function AccessGate({
       ? 'Bloqueado'
       : blockReason === 'device-blocked'
         ? 'Dispositivo bloqueado'
-        : blockReason === 'device-mismatch'
-          ? 'Otro dispositivo'
-          : isExpired
-            ? 'Expirado'
-            : 'Sin activar';
+        : isExpired
+          ? 'Expirado'
+          : 'Sin activar';
 
   const isDangerBadge = Boolean(blockReason) || isExpired;
 
@@ -59,9 +57,7 @@ export default function AccessGate({
       ? 'Tu cuenta fue bloqueada por el dueño. Comunícate con él para revisar tu acceso.'
       : blockReason === 'device-blocked'
         ? 'Este dispositivo fue bloqueado por el dueño y no puede abrir la cuenta.'
-        : blockReason === 'device-mismatch'
-          ? 'Esta cuenta ya está vinculada a otro dispositivo. Si cambiaste de teléfono o PC, pide al dueño liberar el dispositivo anterior.'
-          : 'Envía este código al dueño para activar tu tiempo. La página se desbloqueará automáticamente cuando tu cuenta sea activada.';
+        : 'Envía este código al dueño para activar tu tiempo. La página se desbloqueará automáticamente cuando tu cuenta sea activada.';
 
   const handleCopyCode = async () => {
     if (!userCode) return;
@@ -157,19 +153,11 @@ export default function AccessGate({
                 </span>
               </div>
 
-              {blockReason && (
+              {blockReason && localDeviceLabel && (
                 <div className="rounded-lg border border-[#e4372e]/40 bg-[#e4372e]/10 px-3.5 py-3 text-xs leading-relaxed text-[#fca5a5]">
-                  {blockReason === 'device-mismatch' && profile?.activeDeviceLabel && (
-                    <div className="mb-1 text-white">
-                      Dispositivo autorizado:{' '}
-                      <strong className="font-semibold">{profile.activeDeviceLabel}</strong>
-                    </div>
-                  )}
-                  {localDeviceLabel && (
-                    <div className="text-[#d7d7d9]">
-                      Este equipo: <strong className="text-white">{localDeviceLabel}</strong>
-                    </div>
-                  )}
+                  <div className="text-[#d7d7d9]">
+                    Este equipo: <strong className="text-white">{localDeviceLabel}</strong>
+                  </div>
                 </div>
               )}
 

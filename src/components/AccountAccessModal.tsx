@@ -595,78 +595,6 @@ export default function AccountAccessModal({
     }
   };
 
-  const handleBindDevice = async (target: UserProfile, device: DeviceRecord) => {
-    if (!isAdmin || actionBusyUid) return;
-    setActionBusyUid(target.uid);
-    setPanelError(null);
-    setPanelSuccess(null);
-    try {
-      if (device.blocked) {
-        await updateDoc(doc(db, 'users', target.uid, 'devices', device.deviceId), {
-          blocked: false,
-          lastSeenAt: serverTimestamp(),
-        });
-      }
-      await updateDoc(doc(db, 'users', target.uid), {
-        activeDeviceId: device.deviceId,
-        activeDeviceLabel: device.label,
-        updatedAt: serverTimestamp(),
-      });
-      setUsersList((prev) =>
-        prev.map((u) =>
-          u.uid === target.uid
-            ? { ...u, activeDeviceId: device.deviceId, activeDeviceLabel: device.label }
-            : u
-        )
-      );
-      setUserDevicesMap((prev) => ({
-        ...prev,
-        [target.uid]: (prev[target.uid] || []).map((d) =>
-          d.deviceId === device.deviceId ? { ...d, blocked: false } : d
-        ),
-      }));
-      setPanelSuccess(`Ahora "${device.label}" es el único dispositivo autorizado.`);
-    } catch (err) {
-      try {
-        handleFirestoreError(err, OperationType.UPDATE, `users/${target.uid}`);
-      } catch {
-        // Logged structured error above
-      }
-      setPanelError('No se pudo vincular este dispositivo.');
-    } finally {
-      setActionBusyUid(null);
-    }
-  };
-
-  const handleReleaseActiveDevice = async (target: UserProfile) => {
-    if (!isAdmin || actionBusyUid) return;
-    setActionBusyUid(target.uid);
-    setPanelError(null);
-    setPanelSuccess(null);
-    try {
-      await updateDoc(doc(db, 'users', target.uid), {
-        activeDeviceId: '',
-        activeDeviceLabel: '',
-        updatedAt: serverTimestamp(),
-      });
-      setUsersList((prev) =>
-        prev.map((u) =>
-          u.uid === target.uid ? { ...u, activeDeviceId: '', activeDeviceLabel: '' } : u
-        )
-      );
-      setPanelSuccess(`Dispositivo liberado para ${target.email}.`);
-    } catch (err) {
-      try {
-        handleFirestoreError(err, OperationType.UPDATE, `users/${target.uid}`);
-      } catch {
-        // Logged structured error above
-      }
-      setPanelError('No se pudo liberar el dispositivo.');
-    } finally {
-      setActionBusyUid(null);
-    }
-  };
-
   const handleDeleteDevice = async (targetUid: string, deviceId: string) => {
     if (!isAdmin || actionBusyUid) return;
     setActionBusyUid(targetUid);
@@ -890,12 +818,6 @@ export default function AccountAccessModal({
                       Vencimiento: <span className="text-[#d7d7d9]">{formatExpiryDate(profile.expiresAtMs)}</span>
                     </div>
                   )}
-                  {profile?.activeDeviceLabel && (
-                    <div className="mt-1.5 text-[11px] text-[#a8a8b3]">
-                      Dispositivo autorizado:{' '}
-                      <span className="font-medium text-[#d7d7d9]">{profile.activeDeviceLabel}</span>
-                    </div>
-                  )}
                   <div className="mt-3 flex items-center justify-between gap-2 rounded-md border border-[#3f3f4e] bg-[#1e1e26] px-3 py-2">
                     <div className="min-w-0">
                       <div className="text-[10px] uppercase tracking-wider text-[#a8a8b3]">
@@ -914,7 +836,7 @@ export default function AccountAccessModal({
                     </button>
                   </div>
                   <p className="mt-3 text-[11px] text-[#9c9ca6]">
-                    Solo el dueño puede activar o modificar tu tiempo de acceso. Tu cuenta está vinculada a un solo dispositivo.
+                    Solo el dueño puede activar, desactivar o bloquear tu acceso. Puedes usar tu cuenta en cualquier dispositivo mientras no esté bloqueado.
                   </p>
                 </div>
               )}
@@ -1071,15 +993,6 @@ export default function AccountAccessModal({
                           </div>
 
                           {!uIsAdmin && (
-                            <div className="mt-1.5 text-[11px] text-[#9c9ca6]">
-                              Dispositivo autorizado:{' '}
-                              <span className="font-medium text-[#d7d7d9]">
-                                {u.activeDeviceLabel || 'Sin vincular'}
-                              </span>
-                            </div>
-                          )}
-
-                          {!uIsAdmin && (
                             <div className="mt-3 flex flex-col gap-2 border-t border-[#323240] pt-3">
                               <div className="flex flex-wrap gap-1.5">
                                 {[
@@ -1164,7 +1077,7 @@ export default function AccountAccessModal({
                             </div>
                           )}
 
-                          {/* Dispositivos (solo 1 dispositivo permitido) */}
+                          {/* Dispositivos registrados (permitidos salvo bloqueo) */}
                           {!uIsAdmin && (
                             <div className="mt-2.5 border-t border-[#323240] pt-2.5">
                               <button
@@ -1182,22 +1095,6 @@ export default function AccountAccessModal({
 
                               {isDevicesExpanded && (
                                 <div className="mt-2.5 flex flex-col gap-1.5">
-                                  {u.activeDeviceId && (
-                                    <div className="flex items-center justify-between rounded border border-[#10b981]/30 bg-[#10b981]/10 px-2.5 py-1.5 text-[11px] text-[#6ee7b7]">
-                                      <span className="truncate">
-                                        Vinculado: <strong>{u.activeDeviceLabel || u.activeDeviceId}</strong>
-                                      </span>
-                                      <button
-                                        type="button"
-                                        disabled={isBusy}
-                                        onClick={() => void handleReleaseActiveDevice(u)}
-                                        className="ml-2 shrink-0 cursor-pointer rounded border border-[#10b981]/40 bg-transparent px-2 py-0.5 text-[10px] font-semibold text-[#6ee7b7] hover:bg-[#10b981]/20 disabled:opacity-50"
-                                      >
-                                        Liberar
-                                      </button>
-                                    </div>
-                                  )}
-
                                   {userDevicesLoadingUid === u.uid ? (
                                     <div className="py-2 text-xs text-[#a8a8b3]">
                                       Cargando dispositivos...
@@ -1207,73 +1104,54 @@ export default function AccountAccessModal({
                                       Aún no hay dispositivos registrados.
                                     </div>
                                   ) : (
-                                    uDevices.map((dev) => {
-                                      const isBound = u.activeDeviceId === dev.deviceId;
-                                      return (
-                                        <div
-                                          key={dev.deviceId}
-                                          className="flex flex-col gap-2 rounded border border-[#323240] bg-[#252531] px-2.5 py-2 text-xs"
-                                        >
-                                          <div className="flex items-start justify-between gap-2">
-                                            <div className="min-w-0">
-                                              <div className="truncate font-semibold text-white">
-                                                {dev.label}
-                                              </div>
-                                              <div className="text-[10px] text-[#9c9ca6]">
-                                                {dev.screen} · {dev.timezone} · {formatTimestamp(dev.lastSeenAt)}
-                                              </div>
+                                    uDevices.map((dev) => (
+                                      <div
+                                        key={dev.deviceId}
+                                        className="flex flex-col gap-2 rounded border border-[#323240] bg-[#252531] px-2.5 py-2 text-xs"
+                                      >
+                                        <div className="flex items-start justify-between gap-2">
+                                          <div className="min-w-0">
+                                            <div className="truncate font-semibold text-white">
+                                              {dev.label}
                                             </div>
-                                            <span
-                                              className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-semibold ${
-                                                dev.blocked
-                                                  ? 'border-[#e4372e]/50 bg-[#e4372e]/20 text-[#fca5a5]'
-                                                  : isBound
-                                                    ? 'border-[#10b981]/40 bg-[#10b981]/10 text-[#6ee7b7]'
-                                                    : 'border-[#f59e0b]/40 bg-[#f59e0b]/10 text-[#fcd34d]'
-                                              }`}
-                                            >
-                                              {dev.blocked
-                                                ? 'Bloqueado'
-                                                : isBound
-                                                  ? 'Autorizado'
-                                                  : 'Otro'}
-                                            </span>
+                                            <div className="text-[10px] text-[#9c9ca6]">
+                                              {dev.screen} · {dev.timezone} · {formatTimestamp(dev.lastSeenAt)}
+                                            </div>
                                           </div>
-                                          <div className="flex flex-wrap gap-1.5">
-                                            {!isBound && !dev.blocked && (
-                                              <button
-                                                type="button"
-                                                disabled={isBusy}
-                                                onClick={() => void handleBindDevice(u, dev)}
-                                                className="cursor-pointer rounded border border-[#10b981]/40 bg-[#10b981]/15 px-2 py-0.5 text-[10px] font-semibold text-[#6ee7b7] hover:bg-[#10b981] hover:text-white disabled:opacity-50"
-                                              >
-                                                Autorizar este
-                                              </button>
-                                            )}
-                                            <button
-                                              type="button"
-                                              disabled={isBusy}
-                                              onClick={() => void handleToggleDeviceBlock(u, dev)}
-                                              className={`cursor-pointer rounded border px-2 py-0.5 text-[10px] font-semibold disabled:opacity-50 ${
-                                                dev.blocked
-                                                  ? 'border-[#10b981]/40 bg-[#10b981]/15 text-[#6ee7b7] hover:bg-[#10b981] hover:text-white'
-                                                  : 'border-[#e4372e]/40 bg-[#e4372e]/15 text-[#fca5a5] hover:bg-[#e4372e] hover:text-white'
-                                              }`}
-                                            >
-                                              {dev.blocked ? 'Desbloquear' : 'Bloquear'}
-                                            </button>
-                                            <button
-                                              type="button"
-                                              disabled={isBusy}
-                                              onClick={() => void handleDeleteDevice(u.uid, dev.deviceId)}
-                                              className="cursor-pointer rounded border border-[#3f3f4e] bg-transparent px-2 py-0.5 text-[10px] text-[#a8a8b3] hover:border-[#e4372e] hover:text-[#fca5a5] disabled:opacity-50"
-                                            >
-                                              Eliminar
-                                            </button>
-                                          </div>
+                                          <span
+                                            className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-semibold ${
+                                              dev.blocked
+                                                ? 'border-[#e4372e]/50 bg-[#e4372e]/20 text-[#fca5a5]'
+                                                : 'border-[#10b981]/40 bg-[#10b981]/10 text-[#6ee7b7]'
+                                            }`}
+                                          >
+                                            {dev.blocked ? 'Bloqueado' : 'Permitido'}
+                                          </span>
                                         </div>
-                                      );
-                                    })
+                                        <div className="flex flex-wrap gap-1.5">
+                                          <button
+                                            type="button"
+                                            disabled={isBusy}
+                                            onClick={() => void handleToggleDeviceBlock(u, dev)}
+                                            className={`cursor-pointer rounded border px-2 py-0.5 text-[10px] font-semibold disabled:opacity-50 ${
+                                              dev.blocked
+                                                ? 'border-[#10b981]/40 bg-[#10b981]/15 text-[#6ee7b7] hover:bg-[#10b981] hover:text-white'
+                                                : 'border-[#e4372e]/40 bg-[#e4372e]/15 text-[#fca5a5] hover:bg-[#e4372e] hover:text-white'
+                                            }`}
+                                          >
+                                            {dev.blocked ? 'Desbloquear' : 'Bloquear'}
+                                          </button>
+                                          <button
+                                            type="button"
+                                            disabled={isBusy}
+                                            onClick={() => void handleDeleteDevice(u.uid, dev.deviceId)}
+                                            className="cursor-pointer rounded border border-[#3f3f4e] bg-transparent px-2 py-0.5 text-[10px] text-[#a8a8b3] hover:border-[#e4372e] hover:text-[#fca5a5] disabled:opacity-50"
+                                          >
+                                            Eliminar
+                                          </button>
+                                        </div>
+                                      </div>
+                                    ))
                                   )}
                                 </div>
                               )}
