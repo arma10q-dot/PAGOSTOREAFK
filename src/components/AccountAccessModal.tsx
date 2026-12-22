@@ -223,6 +223,36 @@ function getWeekdayIndex(date: Date): number {
 
 const WEEKLY_STORAGE_KEY = 'crxz_weekly_usage_v1';
 const SESSION_START_KEY = 'crxz_session_start_ms';
+const PLAN_TOTAL_STORAGE_KEY = 'crxz_plan_total_ms_v1';
+const DAY_MINUTES = 24 * 60;
+
+function readCachedPlanTotalMs(uid: string, expiresAtMs: number): number {
+  if (!uid || !expiresAtMs) return 0;
+  try {
+    const raw = localStorage.getItem(PLAN_TOTAL_STORAGE_KEY);
+    if (!raw) return 0;
+    const parsed = JSON.parse(raw) as Record<string, number>;
+    const val = Number(parsed[`${uid}_${expiresAtMs}`]);
+    return Number.isFinite(val) && val > 0 ? val : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function writeCachedPlanTotalMs(uid: string, expiresAtMs: number, totalMs: number): void {
+  if (!uid || !expiresAtMs || totalMs <= 0) return;
+  try {
+    const raw = localStorage.getItem(PLAN_TOTAL_STORAGE_KEY);
+    const parsed = raw ? (JSON.parse(raw) as Record<string, number>) : {};
+    const key = `${uid}_${expiresAtMs}`;
+    if (!parsed[key] || totalMs > parsed[key]) {
+      parsed[key] = Math.floor(totalMs);
+      localStorage.setItem(PLAN_TOTAL_STORAGE_KEY, JSON.stringify(parsed));
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
 
 function readOrInitSessionStart(): number {
   try {
@@ -499,7 +529,6 @@ export default function AccountAccessModal({
     weeklyMinutes[todayIdx] || 0,
     Math.floor(sessionElapsedMs / 60000)
   );
-  const maxWeekBar = Math.max(30, todayTotalMinutes, ...weeklyMinutes);
 
   if (!open) return null;
 
@@ -893,18 +922,37 @@ export default function AccountAccessModal({
         ? profile.createdAt.toDate()
         : new Date(sessionStartMs);
 
-  const totalPlanDays =
-    profile && profile.expiresAtMs > activatedDate.getTime()
-      ? Math.max(1, Math.round((profile.expiresAtMs - activatedDate.getTime()) / 86400000))
-      : 1;
-
-  const totalPlanMs = Math.max(
-    1,
+  const rawPlanMs =
     profile && profile.expiresAtMs > activatedDate.getTime()
       ? profile.expiresAtMs - activatedDate.getTime()
-      : 24 * 60 * 60 * 1000
-  );
-  const ringProgress = ownMsLeft > 0 ? Math.min(1, Math.max(0.06, ownMsLeft / totalPlanMs)) : 0;
+      : 0;
+
+  const cachedPlanMs =
+    user && profile?.expiresAtMs ? readCachedPlanTotalMs(user.uid, profile.expiresAtMs) : 0;
+
+  const basePlanMs = Math.max(rawPlanMs, ownMsLeft, cachedPlanMs);
+  let inferredTotalPlanMs = basePlanMs;
+  if (inferredTotalPlanMs > 12 * 60 * 60 * 1000) {
+    // Snap to whole days (e.g. 23h left of a 24h plan -> 24h, 6d 12h left of a 7d plan -> 7d)
+    const daysCeil = Math.ceil(inferredTotalPlanMs / (24 * 60 * 60 * 1000));
+    inferredTotalPlanMs = daysCeil * 24 * 60 * 60 * 1000;
+  } else if (inferredTotalPlanMs > 60 * 60 * 1000) {
+    const hoursCeil = Math.ceil(inferredTotalPlanMs / (60 * 60 * 1000));
+    inferredTotalPlanMs = hoursCeil * 60 * 60 * 1000;
+  } else if (inferredTotalPlanMs > 60 * 1000) {
+    const minsCeil = Math.ceil(inferredTotalPlanMs / (60 * 1000));
+    inferredTotalPlanMs = minsCeil * 60 * 1000;
+  } else if (inferredTotalPlanMs <= 0) {
+    inferredTotalPlanMs = 24 * 60 * 60 * 1000;
+  }
+
+  const totalPlanMs = Math.max(1, cachedPlanMs, inferredTotalPlanMs);
+  if (user && profile?.expiresAtMs && ownMsLeft > 0 && totalPlanMs > cachedPlanMs) {
+    writeCachedPlanTotalMs(user.uid, profile.expiresAtMs, totalPlanMs);
+  }
+
+  const totalPlanDays = Math.max(1, Math.round(totalPlanMs / 86400000));
+  const ringProgress = ownMsLeft > 0 ? Math.min(1, Math.max(0.02, ownMsLeft / totalPlanMs)) : 0;
   const ringRadius = 38;
   const ringCirc = 2 * Math.PI * ringRadius;
   const ringDashOffset = ringCirc * (1 - ringProgress);
@@ -1402,6 +1450,7 @@ export default function AccountAccessModal({
                               strokeLinecap="round"
                               strokeDasharray={ringCirc}
                               strokeDashoffset={isAdmin ? 0 : ringDashOffset}
+                              className="transition-all duration-700"
                             />
                           </svg>
                           <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
@@ -1442,13 +1491,15 @@ export default function AccountAccessModal({
                             <span className="font-['Inter'] font-bold text-[#38bdf8]">
                               {todayTotalMinutes}m
                             </span>
+                            <span className="text-[#64748b]"> / 24h</span>
                           </div>
                         </div>
 
                         <div className="grid grid-cols-7 items-end gap-2">
                           {WEEK_DAY_LABELS.map((day, idx) => {
                             const mins = idx === todayIdx ? todayTotalMinutes : weeklyMinutes[idx] || 0;
-                            const pct = mins > 0 ? Math.max(12, Math.min(100, (mins / maxWeekBar) * 100)) : 8;
+                            const pct =
+                              mins > 0 ? Math.max(5, Math.min(100, (mins / DAY_MINUTES) * 100)) : 5;
                             const isToday = idx === todayIdx;
                             return (
                               <div
@@ -1459,15 +1510,15 @@ export default function AccountAccessModal({
                               >
                                 <div className="flex h-[74px] w-4 items-end overflow-hidden rounded-full bg-[#1a2232]">
                                   <div
-                                    className={`w-full rounded-full transition-all ${
-                                      isToday
-                                        ? 'bg-gradient-to-t from-[#0ea5e9] to-[#38bdf8]'
-                                        : mins > 0
-                                          ? 'bg-gradient-to-t from-[#2563eb] to-[#38bdf8]'
-                                          : 'bg-[#2a3345]'
+                                    className={`w-full rounded-full transition-all duration-500 ${
+                                      mins > 0
+                                        ? isToday
+                                          ? 'bg-gradient-to-t from-[#0ea5e9] to-[#38bdf8]'
+                                          : 'bg-gradient-to-t from-[#2563eb] to-[#38bdf8]'
+                                        : 'bg-[#2a3345]'
                                     }`}
                                     style={{ height: `${pct}%` }}
-                                    title={`${day}: ${mins} min`}
+                                    title={`${day}: ${mins} min / 24h`}
                                   />
                                 </div>
                                 <span
