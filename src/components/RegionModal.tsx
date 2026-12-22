@@ -217,6 +217,8 @@ export default function RegionModal({
 
   if (!open) return null;
 
+  const isEN = draftLang === 'EN';
+
   return (
     <div
       className="fixed inset-0 z-[100002] flex items-start justify-center bg-black/60 px-3 pt-16 sm:justify-end sm:pr-6"
@@ -226,7 +228,7 @@ export default function RegionModal({
     >
       <div className="flex w-full max-w-[360px] flex-col overflow-hidden rounded-xl border border-[#2a2a33] bg-[#1e1e26] shadow-2xl">
         <div className="max-h-[68vh] overflow-y-auto p-5 pb-3">
-          <div className="mb-2.5 text-sm font-bold text-white">Idioma</div>
+          <div className="mb-2.5 text-sm font-bold text-white">{isEN ? 'Language' : 'Idioma'}</div>
           <div className="mb-5 grid grid-cols-2 gap-2.5">
             {(['ES', 'EN'] as const).map((lang) => {
               const active = draftLang === lang;
@@ -247,10 +249,12 @@ export default function RegionModal({
             })}
           </div>
 
-          <div className="mb-2.5 text-sm font-bold text-white">Región</div>
+          <div className="mb-2.5 text-sm font-bold text-white">{isEN ? 'Region' : 'Región'}</div>
           <div className="grid grid-cols-2 gap-2.5">
             {REGIONS.map((region) => {
               const active = draftRegion.id === region.id;
+              const displayName =
+                region.id === 'LATAM' && isEN ? 'Rest of LATAM' : region.name;
               return (
                 <button
                   key={region.id}
@@ -263,7 +267,7 @@ export default function RegionModal({
                   }`}
                 >
                   <RegionFlag regionId={region.id} />
-                  <span className="break-words">{region.name}</span>
+                  <span className="break-words">{displayName}</span>
                 </button>
               );
             })}
@@ -276,7 +280,7 @@ export default function RegionModal({
             onClick={() => onSave(draftRegion, draftLang)}
             className="w-full cursor-pointer rounded-lg border-none bg-[#e53e3e] py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#c53030]"
           >
-            Save
+            {isEN ? 'Save' : 'Guardar'}
           </button>
         </div>
       </div>

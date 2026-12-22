@@ -51,7 +51,7 @@ function StepBadge({ num }: { num: number }) {
           fill="currentColor"
         />
       </svg>
-      <div className="col-start-1 row-start-1 text-center text-sm/none font-bold text-white">
+      <div className="col-start-1 row-start-1 text-center font-['Inter'] text-sm/none font-semibold tracking-normal text-white">
         {num}
       </div>
     </div>
@@ -119,7 +119,10 @@ interface PackageItem {
   cant: number;
   precio: number;
   nombre?: string;
+  nombreEn?: string;
   img?: string;
+  descripcion?: string;
+  descripcionEn?: string;
 }
 
 const DIAMOND_PACKAGES: PackageItem[] = [
@@ -137,42 +140,60 @@ const SPECIAL_OFFERS: PackageItem[] = [
     cant: 100,
     precio: 1.99,
     nombre: 'Tarjeta Semanal',
+    nombreEn: 'Weekly Membership',
     img: 'https://cdn-gop.garenanow.com/gop/app/0000/100/067/rebate/0000/000/002/logo.png',
+    descripcion: '¡340 diamantes en total! (60 diamantes al instante, 40 diamantes diarios por 7 días)',
+    descripcionEn: '340 diamonds in total! (60 diamonds instantly, 40 diamonds daily for 7 days)',
   },
   {
     id: 's-basica',
     cant: 50,
     precio: 0.49,
     nombre: 'Semanal Básica',
+    nombreEn: 'Weekly Lite',
     img: 'https://cdn-gop.garenanow.com/gop/app/0000/100/067/rebate/0000/004/010/logo.png',
+    descripcion: '¡80 diamantes en total! (10 diamantes al instante, 10 diamantes diarios por 7 días)',
+    descripcionEn: '80 diamonds in total! (10 diamonds instantly, 10 diamonds daily for 7 days)',
   },
   {
     id: 's-mensual',
     cant: 500,
     precio: 9.99,
     nombre: 'Tarjeta Mensual',
+    nombreEn: 'Monthly Membership',
     img: 'https://cdn-gop.garenanow.com/gop/app/0000/100/067/rebate/0000/081/041/logo.png',
+    descripcion: '¡1800 diamantes en total! (300 diamantes al instante, 50 diamantes diarios por 30 días)',
+    descripcionEn: '1800 diamonds in total! (300 diamonds instantly, 50 diamonds daily for 30 days)',
   },
   {
     id: 's-rey',
     cant: 2500,
     precio: 4.99,
     nombre: 'Conjunto Rey Sinfonía Explosiva',
+    nombreEn: 'Explosive Symphony King Bundle',
     img: 'https://cdn-gop.garenanow.com/gop/app/0000/100/067/item/0710/037/026/es/logo.png',
+    descripcion: 'Por tiempo limitado, este conjunto clásico (masculino) con 50% de descuento',
+    descripcionEn: 'For a limited time, this classic (male) bundle is 50% off',
   },
   {
     id: 's-reina',
     cant: 2500,
     precio: 4.99,
     nombre: 'Conjunto Reina Melodía Explosiva',
+    nombreEn: 'Explosive Melody Queen Bundle',
     img: 'https://cdn-gop.garenanow.com/gop/app/0000/100/067/item/0710/037/027/es/logo.png',
+    descripcion: 'Por tiempo limitado, este conjunto clásico (femenino) con 50% de descuento',
+    descripcionEn: 'For a limited time, this classic (female) bundle is 50% off',
   },
   {
     id: 's-pb',
     cant: 150,
     precio: 2.99,
     nombre: 'Tarjeta PB',
+    nombreEn: 'BP Card',
     img: 'https://cdn-gop.garenanow.com/gop/app/0000/100/067/item/0803/000/000/logo.png',
+    descripcion: 'Compra directa del PB (no comprar si ya has realizado la compra en el juego; de lo contrario, solo obtendrás 10 tokens FF)',
+    descripcionEn: 'Direct BP purchase (do not buy if you already purchased it in-game, otherwise you will only receive 10 FF tokens)',
   },
 ];
 
@@ -281,6 +302,16 @@ export default function App() {
   const [selectedLang, setSelectedLang] = useState<'ES' | 'EN'>('ES');
   const [showRegionModal, setShowRegionModal] = useState(false);
   const [showTermsPage, setShowTermsPage] = useState(false);
+  const [offerInfoModal, setOfferInfoModal] = useState<PackageItem | null>(null);
+
+  useEffect(() => {
+    if (!offerInfoModal) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOfferInfoModal(null);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [offerInfoModal]);
 
   const OWNER_CONFIG_KEY = 'pagostore_owner_paypal_config';
   const readOwnerConfig = (): { avatar: string | null; saldo: number; strike: boolean } => {
@@ -328,7 +359,34 @@ export default function App() {
   const modalHistoryRef = useRef<HTMLDivElement>(null);
   const popoverPanelRef = useRef<HTMLDivElement>(null);
   const popoverBtnRef = useRef<HTMLButtonElement>(null);
+  const popoverCloseTimerRef = useRef<number | null>(null);
   const ownerHoldTimerRef = useRef<number | null>(null);
+
+  const openPopover = () => {
+    if (popoverCloseTimerRef.current !== null) {
+      window.clearTimeout(popoverCloseTimerRef.current);
+      popoverCloseTimerRef.current = null;
+    }
+    setPopoverOpen(true);
+  };
+
+  const scheduleClosePopover = () => {
+    if (popoverCloseTimerRef.current !== null) {
+      window.clearTimeout(popoverCloseTimerRef.current);
+    }
+    popoverCloseTimerRef.current = window.setTimeout(() => {
+      popoverCloseTimerRef.current = null;
+      setPopoverOpen(false);
+    }, 150);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (popoverCloseTimerRef.current !== null) {
+        window.clearTimeout(popoverCloseTimerRef.current);
+      }
+    };
+  }, []);
 
   const isUserAdmin = Boolean(
     fbUser && fbUser.emailVerified && (isAdminEmail(fbUser.email) || userProfile?.role === 'admin')
@@ -960,6 +1018,11 @@ export default function App() {
   };
 
   const hideTopBar = screen === 'loading-paypal';
+  const isEN = selectedLang === 'EN';
+  const getPkgName = (pkg: PackageItem) => (isEN && pkg.nombreEn ? pkg.nombreEn : pkg.nombre || '');
+  const getPkgDesc = (pkg: PackageItem) => (isEN && pkg.descripcionEn ? pkg.descripcionEn : pkg.descripcion || '');
+  const displayRegionName =
+    selectedRegion.id === 'LATAM' && isEN ? 'Rest of LATAM' : selectedRegion.name;
 
   if (!authReady || !fbUser || !hasActiveAccess) {
     return (
@@ -1008,7 +1071,7 @@ export default function App() {
               />
             </div>
             <span className="mx-2.5 h-7 w-px shrink-0 bg-[#3a3a45] sm:mx-3 sm:h-4" />
-            <span className="max-w-[112px] text-[12px] font-medium leading-[1.2] text-white sm:max-w-none sm:whitespace-nowrap sm:text-[15px] sm:font-normal">
+            <span className="max-w-[112px] text-[12px] font-semibold leading-[1.2] text-white sm:max-w-none sm:whitespace-nowrap sm:text-[15px] sm:font-semibold">
               {selectedLang === 'EN' ? 'Official Topup Center' : 'Centro Oficial de Recargas'}
             </span>
           </div>
@@ -1017,10 +1080,10 @@ export default function App() {
             <button
               type="button"
               onClick={() => setShowRegionModal(true)}
-              className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#3a3a45] bg-[#1e1e26] px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:border-[#555562] sm:gap-2 sm:px-3 sm:text-[13px]"
+              className="flex cursor-pointer items-center gap-1.5 rounded-full border border-[#3a3a45] bg-[#1e1e26] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:border-[#555562] sm:gap-2 sm:px-3.5 sm:text-[13px]"
             >
               <RegionFlag regionId={selectedRegion.id} className="h-3.5 w-4 shrink-0" />
-              <span className="max-w-[95px] truncate sm:max-w-none">{selectedRegion.name}</span>
+              <span className="max-w-[95px] truncate sm:max-w-none">{displayRegionName}</span>
               <span className="text-[#4a4a55]">|</span>
               <span>{selectedLang}</span>
               <span className="text-[10px] text-[#b0b0b8]">▾</span>
@@ -1062,7 +1125,7 @@ export default function App() {
             const nextSlide = BANNER_SLIDES[nextIdx];
 
             return (
-              <div className="w-full overflow-hidden bg-[#18181E] md:py-4">
+              <div className="w-full overflow-hidden bg-[#1b1b25] md:py-4">
                 <div className="relative flex w-full items-center justify-center md:gap-2">
                   <button
                     type="button"
@@ -1153,7 +1216,7 @@ export default function App() {
             </div>
             <div className="seleccionar-juego-inner">
               <div className="seleccionar-juego-header">
-                <h2 className="texto-seccion-juego">Selección de Juego</h2>
+                <h2 className="texto-seccion-juego">{isEN ? 'Game Selection' : 'Selección de Juego'}</h2>
               </div>
               <div className="juegos-grid">
                 {[
@@ -1245,7 +1308,7 @@ export default function App() {
                           fill="currentColor"
                         />
                       </svg>
-                      Pago 100% seguro
+                      {isEN ? '100% Secure Payment' : 'Pago 100% seguro'}
                     </div>
                   </div>
                 </div>
@@ -1254,8 +1317,8 @@ export default function App() {
 
             <div className="mb-10 flex flex-col gap-6 empty:hidden">
               <div>
-                <div className="mb-3 text-lg/none font-medium text-text-title md:text-xl/none">
-                  Eventos Especiales
+                <div className="mb-3 text-lg/none font-semibold text-text-title md:text-xl/none">
+                  {isEN ? 'Special Events' : 'Eventos Especiales'}
                 </div>
                 <div className="relative grid grid-cols-1 gap-4 md:grid-cols-2">
                   <a
@@ -1273,7 +1336,9 @@ export default function App() {
                     </div>
                     <div className="text-sm/none">
                       <div className="break-words text-sm/[22px] font-medium md:text-base/[22px]">
-                        ¡LA RULETA DE LA SUERTE REGRESÓ! No olvides iniciar sesión diariamente para recibir un giro GRATIS!
+                        {isEN
+                          ? "LUCKY WHEEL IS BACK! Don't forget to log in daily to receive a FREE spin!"
+                          : '¡LA RULETA DE LA SUERTE REGRESÓ! No olvides iniciar sesión diariamente para recibir un giro GRATIS!'}
                       </div>
                     </div>
                   </a>
@@ -1286,7 +1351,7 @@ export default function App() {
                 <div id="vista-ingreso-default">
                   <div className="mb-3 flex items-center gap-2 text-lg/none text-text-title md:text-xl/none">
                     <StepBadge num={1} />
-                    <h2 className="font-medium">Ingresar</h2>
+                    <h2 className="font-semibold">{isEN ? 'Login' : 'Ingresar'}</h2>
                   </div>
 
                   <div className="relative w-full rounded-md bg-bg-account p-4 outline outline-1 -outline-offset-1 outline-line dark:outline-none md:max-w-[500px]">
@@ -1299,10 +1364,10 @@ export default function App() {
                         }}
                       >
                         <label
-                          className="mb-2 flex items-center gap-1 text-[15px]/4 font-medium text-text-title"
+                          className="mb-2 flex items-center gap-1 text-[15px]/4 font-semibold text-text-title"
                           htmlFor="player-id"
                         >
-                          ID de jugador
+                          {isEN ? 'Player ID' : 'ID de jugador'}
                           <button
                             type="button"
                             className="rounded-full text-sm outline-none transition-opacity hover:opacity-70"
@@ -1326,7 +1391,7 @@ export default function App() {
                                 type="text"
                                 inputMode="numeric"
                                 autoComplete="off"
-                                placeholder="Introduce el ID del jugador aquí."
+                                placeholder={isEN ? 'Please enter player ID here.' : 'Introduce el ID del jugador aquí.'}
                                 value={playerId}
                                 onChange={handlePlayerIdChange}
                                 onPaste={handlePlayerIdPaste}
@@ -1362,7 +1427,7 @@ export default function App() {
                                 >
                                   {recentPlayers.length === 0 ? (
                                     <div className="px-4 py-4 text-center text-xs text-text-secondary">
-                                      No hay consultas recientes todavía.
+                                      {isEN ? 'No recent lookups yet.' : 'No hay consultas recientes todavía.'}
                                     </div>
                                   ) : (
                                     <div className="divide-y divide-[#333340]/70 py-1">
@@ -1388,13 +1453,13 @@ export default function App() {
                                             />
                                             <div className="min-w-0 text-left">
                                               <div className="text-[14px] font-semibold leading-snug text-white">
-                                                Nombre de usuario:
+                                                {isEN ? 'Username:' : 'Nombre de usuario:'}
                                               </div>
                                               <div className="truncate text-[14px] font-semibold leading-snug text-white">
                                                 {item.nickname}
                                               </div>
                                               <div className="mt-0.5 text-xs text-[#b0b0b8]">
-                                                ID de jugador: {item.id}
+                                                {isEN ? 'Player ID:' : 'ID de jugador:'} {item.id}
                                               </div>
                                             </div>
                                           </div>
@@ -1438,7 +1503,7 @@ export default function App() {
                               disabled={isVerifying}
                               onClick={handleVerifyId}
                             >
-                              {isVerifying ? 'Verificando...' : 'Iniciar Sesión'}
+                              {isVerifying ? (isEN ? 'Verifying...' : 'Verificando...') : (isEN ? 'Login' : 'Iniciar Sesión')}
                             </button>
                           </div>
                           {estadoMsg && (
@@ -1454,7 +1519,7 @@ export default function App() {
                       <div className="flex flex-col items-center justify-between gap-3 text-xs/normal text-text-secondary md:text-sm/[22px]">
                         <div className="flex w-full items-center gap-3 text-center">
                           <span className="h-px flex-1 bg-[#3d3d46]" />
-                          <span className="shrink-0">O ingresa con una cuenta</span>
+                          <span className="shrink-0 font-normal">{isEN ? 'Or login with an account' : 'O ingresa con una cuenta'}</span>
                           <span className="h-px flex-1 bg-[#3d3d46]" />
                         </div>
                         <SocialLoginIcons />
@@ -1467,7 +1532,7 @@ export default function App() {
                   <div className="group w-full md:max-w-[500px]">
                     <div className="mb-3 flex items-center gap-2 text-lg/none text-text-title md:text-xl/none">
                       <StepBadge num={1} />
-                      <span className="font-medium">Cuenta</span>
+                      <span className="font-semibold">{isEN ? 'Account' : 'Cuenta'}</span>
 
                       <button
                         type="button"
@@ -1490,7 +1555,7 @@ export default function App() {
                             fill="currentColor"
                           />
                         </svg>
-                        Salir
+                        {isEN ? 'Log out' : 'Salir'}
                       </button>
                     </div>
 
@@ -1505,10 +1570,14 @@ export default function App() {
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="line-clamp-2 text-[15px] font-bold leading-snug text-white md:text-base" id="nombre-verificado-texto">
-                            {verifiedNickname ? `Nombre de usuario: ${verifiedNickname}` : 'ID verificado'}
+                            {verifiedNickname
+                              ? `${isEN ? 'Username' : 'Nombre de usuario'}: ${verifiedNickname}`
+                              : isEN
+                                ? 'Verified ID'
+                                : 'ID verificado'}
                           </div>
-                          <div className="mt-1 text-xs/none text-text-secondary">
-                            ID de jugador: <span id="id-verificado-texto" className="id-verificado">{verifiedId}</span>
+                          <div className="mt-1 text-xs/none font-semibold text-text-secondary">
+                            {isEN ? 'Player ID:' : 'ID de jugador:'} <span id="id-verificado-texto" className="id-verificado font-['Inter'] font-semibold tracking-normal text-gray-200">{verifiedId}</span>
                           </div>
                         </div>
                       </div>
@@ -1522,7 +1591,7 @@ export default function App() {
               <div className="paso-header mb-[15px]">
                 <div className="paso-header-left">
                   <StepBadge num={2} />
-                  <h2 className="texto-paso">Monto de recarga</h2>
+                  <h2 className="texto-paso">{isEN ? 'Select Amount' : 'Monto de recarga'}</h2>
                 </div>
               </div>
 
@@ -1534,11 +1603,11 @@ export default function App() {
                   onClick={() => setActiveTab('compra')}
                   className={
                     activeTab === 'compra'
-                      ? 'min-w-[72px] rounded-full bg-bg-selected px-3 py-2 text-sm/none font-medium text-white outline outline-2 -outline-offset-2 outline-primary-red'
-                      : 'min-w-[72px] rounded-full bg-bg-unselected px-3 py-2 text-sm/none font-medium text-white outline outline-1 -outline-offset-1 outline-box-border transition-colors hover:bg-bg-selected'
+                      ? 'min-w-[72px] rounded-full bg-bg-selected px-3 py-2 text-sm/none font-semibold text-white outline outline-2 -outline-offset-2 outline-primary-red'
+                      : 'min-w-[72px] rounded-full bg-bg-unselected px-3 py-2 text-sm/none font-semibold text-white outline outline-1 -outline-offset-1 outline-box-border transition-colors hover:bg-bg-selected'
                   }
                 >
-                  Compra
+                  {isEN ? 'Purchase' : 'Compra'}
                 </button>
                 <button
                   type="button"
@@ -1547,11 +1616,11 @@ export default function App() {
                   onClick={() => setActiveTab('canjear')}
                   className={
                     activeTab === 'canjear'
-                      ? 'min-w-[72px] rounded-full bg-bg-selected px-3 py-2 text-sm/none font-medium text-white outline outline-2 -outline-offset-2 outline-primary-red'
-                      : 'min-w-[72px] rounded-full bg-bg-unselected px-3 py-2 text-sm/none font-medium text-white outline outline-1 -outline-offset-1 outline-box-border transition-colors hover:bg-bg-selected'
+                      ? 'min-w-[72px] rounded-full bg-bg-selected px-3 py-2 text-sm/none font-semibold text-white outline outline-2 -outline-offset-2 outline-primary-red'
+                      : 'min-w-[72px] rounded-full bg-bg-unselected px-3 py-2 text-sm/none font-semibold text-white outline outline-1 -outline-offset-1 outline-box-border transition-colors hover:bg-bg-selected'
                   }
                 >
-                  Canjear Código
+                  {isEN ? 'Redeem' : 'Canjear Código'}
                 </button>
               </div>
 
@@ -1566,15 +1635,15 @@ export default function App() {
                     <div className="paquete-inner">
                       <div className="paquete-inner-flex">
                         <img className="diamante-img" src={URL_DIAMANTE} alt="Diamond" />
-                        <span className="cantidad">{pkg.cant.toLocaleString('en-US')}</span>
+                        <span className="cantidad font-['Inter'] font-semibold tracking-normal text-gray-200">{pkg.cant.toLocaleString('en-US')}</span>
                       </div>
                     </div>
                   </button>
                 ))}
               </div>
 
-              <div className="mb-3 mt-8 text-lg/none font-medium text-text-title md:text-xl/none">
-                Ofertas especiales
+              <div className="mb-3 mt-8 text-lg/none font-semibold text-text-title md:text-xl/none">
+                {isEN ? 'Special Deals' : 'Ofertas especiales'}
               </div>
               <div className="mb-8 grid grid-cols-2 gap-2.5 md:grid-cols-4 md:gap-4">
                 {SPECIAL_OFFERS.map((offer) => (
@@ -1589,15 +1658,31 @@ export default function App() {
                         <img
                           className="pointer-events-none absolute inset-0 h-full w-full object-cover"
                           src={offer.img}
-                          alt={offer.nombre}
+                          alt={getPkgName(offer)}
                         />
                       </div>
                       <div className="flex w-full items-center justify-center gap-1 px-1">
-                        <div className="line-clamp-2 text-center text-sm/[18px] font-normal">
-                          {offer.nombre}
+                        <div className="line-clamp-2 text-center text-sm/[18px] font-semibold">
+                          {getPkgName(offer)}
                         </div>
                         <div className="flex text-[#e53e3e]">
-                          <div className="relative flex cursor-pointer">
+                          <span
+                            role="button"
+                            tabIndex={0}
+                            aria-label={`Información de ${offer.nombre}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setOfferInfoModal(offer);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                setOfferInfoModal(offer);
+                              }
+                            }}
+                            className="relative flex cursor-pointer transition-opacity hover:opacity-80"
+                          >
                             <svg
                               width="1em"
                               height="1em"
@@ -1621,8 +1706,8 @@ export default function App() {
                                 fill="currentColor"
                               />
                             </svg>
-                            <span className="absolute inset-0 -m-1" />
-                          </div>
+                            <span className="absolute inset-0 -m-1.5" />
+                          </span>
                         </div>
                       </div>
                     </div>
@@ -1635,10 +1720,10 @@ export default function App() {
               <div className="flex flex-col" role="radiogroup">
                 <div
                   id="channel-section"
-                  className="mb-3 flex scroll-mt-36 items-center gap-2 text-lg/none font-medium text-text-title md:text-xl/none"
+                  className="mb-3 flex scroll-mt-36 items-center gap-2 text-lg/none font-semibold text-text-title md:text-xl/none"
                 >
                   <StepBadge num={3} />
-                  <div>Método de pago</div>
+                  <div>{isEN ? 'Payment Method' : 'Método de pago'}</div>
                 </div>
                 <div className="mb-4 text-xs/normal text-text-secondary">
                   <svg
@@ -1656,7 +1741,11 @@ export default function App() {
                       fill="currentColor"
                     />
                   </svg>
-                  <span>Puedes usar tu tarjeta de crédito o tu cuenta de PayPal para recargar</span>
+                  <span className="font-normal">
+                    {isEN
+                      ? 'You can use your credit card or PayPal account to top up'
+                      : 'Puedes usar tu tarjeta de crédito o tu cuenta de PayPal para recargar'}
+                  </span>
                 </div>
                 <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 md:gap-4">
                   <div id="channel-299001" className="relative scroll-mt-40">
@@ -1676,9 +1765,9 @@ export default function App() {
                           loading="lazy"
                         />
                       </div>
-                      <div className="flex w-full flex-col flex-wrap justify-center gap-x-0.5 gap-y-1 py-2 text-base/none font-medium tracking-tighter max-[370px]:text-sm/none sm:tracking-normal md:gap-y-2 md:py-3 md:text-lg/none">
+                      <div className="flex w-full flex-col flex-wrap justify-center gap-x-0.5 gap-y-1 py-2 text-base/none font-semibold tracking-tighter max-[370px]:text-sm/none sm:tracking-normal md:gap-y-2 md:py-3 md:text-lg/none">
                         <div className={`flex flex-wrap gap-x-0.5 gap-y-1 whitespace-nowrap md:flex-col ${isSpecialOffer ? '' : 'mb-1.5'}`}>
-                          <span className="inline-flex items-center" id="monto-paypal-num">
+                          <span className="inline-flex items-center font-['Inter'] font-semibold tracking-normal text-gray-200" id="monto-paypal-num">
                             {fmt(precioActual)}
                           </span>
                         </div>
@@ -1689,11 +1778,11 @@ export default function App() {
                               src={URL_DIAMANTE}
                               alt="Diamond"
                             />
-                            <span className="me-1 text-xs/none md:text-base/none" id="lbl-base-paypal">
+                            <span className="me-1 font-['Inter'] text-xs/none font-semibold tracking-normal text-gray-200 md:text-base/none" id="lbl-base-paypal">
                               {baseCant.toLocaleString('en-US')}
                             </span>
                             <span
-                              className="inline-flex items-center text-xs/none text-bonus md:text-base/none"
+                              className="inline-flex items-center font-['Inter'] text-xs/none font-semibold tracking-normal text-bonus md:text-base/none"
                               id="lbl-bonus-paypal"
                             >
                               + {bonus.toLocaleString('en-US')}
@@ -1724,7 +1813,10 @@ export default function App() {
           </div>
 
           {selectedPkg && (
-            <div className="sticky-comprar" id="sticky-comprar">
+            <div
+              className={`sticky-comprar ${!isSpecialOffer && popoverOpen ? 'max-md:!border-t-0' : ''}`}
+              id="sticky-comprar"
+            >
               <div className="contenido-comprar">
                 <div className="mx-auto flex w-full items-center justify-between gap-4 px-5 py-3.5 md:justify-end md:gap-6">
                   <div className="flex flex-1 flex-col md:flex-none md:items-end">
@@ -1732,20 +1824,22 @@ export default function App() {
                       <div
                         ref={popoverPanelRef}
                         id="headlessui-popover-panel-:r1k:"
-                        className="absolute bottom-full flex flex-col gap-3 border-t border-line/50 bg-bg-base p-4 max-md:inset-x-0 md:w-[390px] md:gap-4 md:rounded-lg md:border md:bg-bg-dropdown-panel md:shadow-[0_9px_28px_8px_rgba(0,0,0,0.05)]"
+                        onMouseEnter={openPopover}
+                        onMouseLeave={scheduleClosePopover}
+                        className="absolute bottom-full flex flex-col gap-3 border-t border-[#272730] bg-[#1b1b25] p-4 max-md:inset-x-0 md:mb-0.5 md:w-[390px] md:gap-4 md:rounded-lg md:border md:border-[#393943] md:bg-[#2e2e39] md:shadow-[0_9px_28px_8px_rgba(0,0,0,0.05)]"
                       >
                         <div className="flex items-start justify-between gap-2 text-sm/[18px] font-bold text-text-title md:text-base/[22px]">
-                          <span className="shrink-0">Monto total</span>
+                          <span className="shrink-0">{isEN ? 'Total amount' : 'Monto total'}</span>
                           <span className="inline-flex items-center">
                             <img className="me-1.5 h-4 w-4 object-contain" src={URL_DIAMANTE} alt="Diamond" />
-                            <span id="lbl-total-diamantes">{totalDiamantes.toLocaleString('en-US')}</span>
+                            <span id="lbl-total-diamantes" className="font-['Inter'] font-semibold tracking-normal text-gray-200">{totalDiamantes.toLocaleString('en-US')}</span>
                           </span>
                         </div>
                         <div>
-                          <ul className="flex flex-col gap-3 rounded-[5px] border border-line/50 bg-bg-panel p-3 text-xs/[14px] md:text-sm/[18px]">
+                          <ul className="flex flex-col gap-3 rounded-[5px] border border-[#32323c] bg-[#272731] p-3 text-xs/[14px] font-medium text-[#e2e2e8] md:text-sm/[18px]">
                             <li className="flex items-start justify-between gap-2">
-                              <div>Precio inicial</div>
-                              <div className="text-end font-medium">
+                              <div>{isEN ? 'Base Price' : 'Precio inicial'}</div>
+                              <div className="text-end font-['Inter'] font-semibold tracking-normal text-gray-200">
                                 <div className="flex items-center gap-1">
                                   <img className="h-3 w-3 shrink-0 object-contain" src={URL_DIAMANTE} alt="Diamond" />
                                   <div id="lbl-base-paypal-resumen">{baseCant.toLocaleString('en-US')}</div>
@@ -1753,8 +1847,8 @@ export default function App() {
                               </div>
                             </li>
                             <li className="flex items-start justify-between gap-2">
-                              <div>+ Bonus General</div>
-                              <div className="text-end font-medium">
+                              <div>{isEN ? '+ General Bonus' : '+ Bonus General'}</div>
+                              <div className="text-end font-['Inter'] font-semibold tracking-normal text-gray-200">
                                 <div className="flex items-center gap-1">
                                   <img className="h-3 w-3 shrink-0 object-contain" src={URL_DIAMANTE} alt="Diamond" />
                                   <div id="lbl-total-bonus">{bonus.toLocaleString('en-US')}</div>
@@ -1771,23 +1865,25 @@ export default function App() {
                         className="truncate text-sm/[18px] font-bold text-white md:text-base/[20px]"
                         id="lbl-oferta-sticky"
                       >
-                        {selectedPkg.nombre}
+                        {getPkgName(selectedPkg)}
                       </div>
                     ) : (
                       <div className="flex flex-wrap items-center gap-1 text-sm/[18px] font-bold md:flex-nowrap md:text-end md:text-base/[18px]">
                         <img className="h-4 w-4 object-contain" src={URL_DIAMANTE} alt="Diamond" />
-                        <span dir="ltr" id="lbl-base-sticky">
+                        <span dir="ltr" id="lbl-base-sticky" className="font-['Inter'] font-semibold tracking-normal text-gray-200">
                           {baseCant.toLocaleString('en-US')}
                         </span>
-                        <span className="whitespace-nowrap" id="lbl-bonus-sticky">
+                        <span className="whitespace-nowrap font-['Inter'] font-semibold tracking-normal text-gray-200" id="lbl-bonus-sticky">
                           + {bonus.toLocaleString('en-US')}
                         </span>
                         <button
                           ref={popoverBtnRef}
                           type="button"
                           aria-expanded={popoverOpen}
+                          onMouseEnter={openPopover}
+                          onMouseLeave={scheduleClosePopover}
                           onClick={() => setPopoverOpen((o) => !o)}
-                          className="rounded-full bg-icon-bottom-bar text-lg transition-all hover:opacity-70"
+                          className="cursor-pointer rounded-full bg-icon-bottom-bar text-lg transition-all hover:opacity-70"
                           aria-label="Ver detalles"
                         >
                           <svg
@@ -1811,7 +1907,7 @@ export default function App() {
                     )}
                     <div className="mt-2 flex items-center gap-1 text-sm/none empty:hidden md:text-end md:text-base/none">
                       <span className="font-medium">Total:</span>
-                      <span className="flex items-center font-bold text-[#e53e3e]" id="valor-total">
+                      <span className="flex items-center font-['Inter'] font-semibold tracking-normal text-[#e53e3e]" id="valor-total">
                         {fmt(precioActual)}
                       </span>
                     </div>
@@ -1840,38 +1936,44 @@ export default function App() {
                         />
                       </svg>
                     </span>
-                    Comprar ahora
+                    {isEN ? 'Proceed to Payment' : 'Comprar ahora'}
                   </button>
                 </div>
               </div>
             </div>
           )}
 
-          <footer className="w-full bg-[#1b1b25] px-4 pb-6 pt-5 text-center text-xs leading-relaxed text-[#9a9aa8]">
-            <div>© Garena Online. Todos los derechos reservados.</div>
-            <div className="mt-1.5 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1">
-              <a href="#preguntas" onClick={(e) => e.preventDefault()} className="text-[#9a9aa8] no-underline transition-colors hover:text-white">
-                Preguntas
-              </a>
-              <span className="text-[#4a4a55]">|</span>
-              <a href="#ayuda" onClick={(e) => e.preventDefault()} className="text-[#9a9aa8] no-underline transition-colors hover:text-white">
-                Help Center
-              </a>
-              <span className="text-[#4a4a55]">|</span>
-              <a
-                href="#terminos"
-                onClick={(e) => {
-                  e.preventDefault();
-                  setShowTermsPage(true);
-                }}
-                className="text-[#9a9aa8] no-underline transition-colors hover:text-white"
-              >
-                Términos y Condiciones
-              </a>
-              <span className="text-[#4a4a55]">|</span>
-              <a href="#privacidad" onClick={(e) => e.preventDefault()} className="text-[#9a9aa8] no-underline transition-colors hover:text-white">
-                Política de privacidad
-              </a>
+          <footer className="w-full bg-[#1b1b25] px-5 pb-6 pt-2 text-xs font-normal leading-relaxed text-[#9a9aa8]">
+            <div className="mx-auto flex w-full max-w-[1020px] flex-col items-center justify-between gap-2 border-t border-[#2c2c38] pt-5 md:flex-row">
+              <div className="font-normal">
+                {isEN
+                  ? '© Garena Online. All rights reserved.'
+                  : '© Garena Online. Todos los derechos reservados.'}
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 font-normal">
+                <a href="#preguntas" onClick={(e) => e.preventDefault()} className="text-[#9a9aa8] no-underline transition-colors hover:text-white">
+                  {isEN ? 'FAQ' : 'Preguntas'}
+                </a>
+                <span className="text-[#4a4a55]">|</span>
+                <a href="#ayuda" onClick={(e) => e.preventDefault()} className="text-[#9a9aa8] no-underline transition-colors hover:text-white">
+                  Help Center
+                </a>
+                <span className="text-[#4a4a55]">|</span>
+                <a
+                  href="#terminos"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setShowTermsPage(true);
+                  }}
+                  className="text-[#9a9aa8] no-underline transition-colors hover:text-white"
+                >
+                  {isEN ? 'Terms and Conditions' : 'Términos y Condiciones'}
+                </a>
+                <span className="text-[#4a4a55]">|</span>
+                <a href="#privacidad" onClick={(e) => e.preventDefault()} className="text-[#9a9aa8] no-underline transition-colors hover:text-white">
+                  {isEN ? 'Privacy Policy' : 'Política de privacidad'}
+                </a>
+              </div>
             </div>
           </footer>
         </div>
@@ -1929,7 +2031,7 @@ export default function App() {
                   className="absolute left-4 top-3.5 z-[2] inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/25 bg-black/50 px-3.5 py-1.5 text-xs font-medium text-white backdrop-blur-sm transition-colors hover:bg-black/70 disabled:opacity-60 sm:text-sm"
                 >
                   <span>❮</span>
-                  <span>Regresar</span>
+                  <span>{isEN ? 'Back' : 'Regresar'}</span>
                 </button>
               </div>
 
@@ -1944,16 +2046,16 @@ export default function App() {
               <div className="px-5 pb-5 sm:px-6">
                 {isSpecialOffer ? (
                   <div className="mb-4 flex items-center justify-between gap-4 text-[15px]">
-                    <span className="shrink-0 text-[#c8c8d4]">Monto total</span>
+                    <span className="shrink-0 text-[#c8c8d4]">{isEN ? 'Total amount' : 'Monto total'}</span>
                     <span className="text-right font-semibold text-white" id="resumen-cant-total">
-                      {selectedPkg.nombre}
+                      {getPkgName(selectedPkg)}
                     </span>
                   </div>
                 ) : (
                   <>
                     <div className="mb-3 flex items-center justify-between text-[15px]">
-                      <span className="text-[#c8c8d4]">Monto total</span>
-                      <span className="flex items-center gap-1.5 font-medium text-white">
+                      <span className="text-[#c8c8d4]">{isEN ? 'Total amount' : 'Monto total'}</span>
+                      <span className="flex items-center gap-1.5 font-['Inter'] font-semibold tracking-normal text-gray-200">
                         <img src={URL_DIAMANTE} className="h-3.5 w-3.5 object-contain" alt="Diamond" />
                         <span id="resumen-cant-total">{totalDiamantes.toLocaleString('en-US')}</span>
                       </span>
@@ -1961,15 +2063,15 @@ export default function App() {
 
                     <div className="mb-4 flex flex-col gap-2.5 rounded-lg border border-[#2d2d3a] bg-[#22222c] px-4 py-3 text-sm">
                       <div className="flex items-center justify-between">
-                        <span className="text-[#b8b8c4]">Precio inicial</span>
-                        <span className="flex items-center gap-1.5 text-white">
+                        <span className="text-[#b8b8c4]">{isEN ? 'Base Price' : 'Precio inicial'}</span>
+                        <span className="flex items-center gap-1.5 font-['Inter'] font-semibold tracking-normal text-gray-200">
                           <img src={URL_DIAMANTE} className="h-3.5 w-3.5 object-contain" alt="Diamond" />
                           <span id="resumen-cant-inicial">{selectedPkg.cant.toLocaleString('en-US')}</span>
                         </span>
                       </div>
                       <div className="flex items-center justify-between">
-                        <span className="text-[#b8b8c4]">+ Bonus General</span>
-                        <span className="flex items-center gap-1.5 text-white">
+                        <span className="text-[#b8b8c4]">{isEN ? '+ General Bonus' : '+ Bonus General'}</span>
+                        <span className="flex items-center gap-1.5 font-['Inter'] font-semibold tracking-normal text-gray-200">
                           <img src={URL_DIAMANTE} className="h-3.5 w-3.5 object-contain" alt="Diamond" />
                           <span id="resumen-bonus-resumen">{bonus.toLocaleString('en-US')}</span>
                         </span>
@@ -1980,31 +2082,35 @@ export default function App() {
 
                 <div className="flex flex-col gap-3.5 text-[15px]">
                   <div className="flex items-center justify-between">
-                    <span className="text-[#c8c8d4]">Precio</span>
-                    <span className="font-semibold text-white" id="resumen-precio">
+                    <span className="text-[#c8c8d4]">{isEN ? 'Price' : 'Precio'}</span>
+                    <span className="font-['Inter'] font-semibold tracking-normal text-gray-200" id="resumen-precio">
                       US$ {selectedPkg.precio.toFixed(2)}
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="text-[#c8c8d4]">Método de pago</span>
+                    <span className="text-[#c8c8d4]">{isEN ? 'Payment Method' : 'Método de pago'}</span>
                     <span className="text-white" id="resumen-metodo">
                       PayPal
                     </span>
                   </div>
                   <div className="flex items-center justify-between gap-4">
-                    <span className="shrink-0 text-[#c8c8d4]">Nombre del jugador</span>
+                    <span className="shrink-0 text-[#c8c8d4]">{isEN ? 'Player Name' : 'Nombre del jugador'}</span>
                     <span className="truncate font-medium text-white" id="resumen-id">
-                      {verifiedNickname || 'Jugador'}
+                      {verifiedNickname || (isEN ? 'Player' : 'Jugador')}
                     </span>
                   </div>
                 </div>
               </div>
 
               <div className="border-t border-[#2a2a35] px-5 py-5 sm:px-6">
-                <div className="mb-3 text-[15px] font-semibold text-white">Código promocional</div>
+                <div className="mb-3 text-[15px] font-semibold text-white">{isEN ? 'Promo Code' : 'Código promocional'}</div>
                 <div className="flex items-stretch">
                   <input
-                    placeholder="Ingresa el código promocional aquí, ej: PROMO1234"
+                    placeholder={
+                      isEN
+                        ? 'Enter promo code here, e.g. PROMO1234'
+                        : 'Ingresa el código promocional aquí, ej: PROMO1234'
+                    }
                     value={promoCode}
                     disabled={screen === 'loading-exito'}
                     onChange={(e) => setPromoCode(e.target.value)}
@@ -2019,7 +2125,7 @@ export default function App() {
                         : 'bg-[#6e2d31] text-[#c88c90] hover:bg-[#893638] hover:text-white'
                     }`}
                   >
-                    APLICAR
+                    {isEN ? 'APPLY' : 'APLICAR'}
                   </button>
                 </div>
               </div>
@@ -2030,7 +2136,7 @@ export default function App() {
                     id="mensaje-transaccion-cancelada"
                     className="mb-3 text-sm font-medium text-[#ef4444]"
                   >
-                    La nueva transacción fue cancelada
+                    {isEN ? 'The new transaction was canceled' : 'La nueva transacción fue cancelada'}
                   </p>
                 )}
                 <button
@@ -2045,7 +2151,7 @@ export default function App() {
                   }`}
                 >
                   {screen === 'loading-exito' ? (
-                    <div className="spinner-paypal-yellow" aria-label="Cargando" />
+                    <div className="spinner-paypal-yellow" aria-label="Loading" />
                   ) : (
                     <>
                       <span className="text-[#003087]">Pay</span>
@@ -2058,10 +2164,10 @@ export default function App() {
 
             <div className="mt-auto w-full px-4 pb-6 pt-8">
               <div className="mx-auto flex w-full max-w-[980px] flex-col items-center justify-between gap-2 border-t border-[#262630] pt-5 text-xs text-[#7c7c88] md:flex-row">
-                <div>© Garena Online. Todos los derechos reservados.</div>
+                <div>{isEN ? '© Garena Online. All rights reserved.' : '© Garena Online. Todos los derechos reservados.'}</div>
                 <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1">
                   <a href="#preguntas" onClick={(e) => e.preventDefault()} className="text-[#7c7c88] no-underline hover:text-white">
-                    Preguntas
+                    {isEN ? 'FAQ' : 'Preguntas'}
                   </a>
                   <span className="text-[#3f3f4c]">|</span>
                   <a href="#ayuda" onClick={(e) => e.preventDefault()} className="text-[#7c7c88] no-underline hover:text-white">
@@ -2076,11 +2182,11 @@ export default function App() {
                     }}
                     className="text-[#7c7c88] no-underline hover:text-white"
                   >
-                    Términos y Condiciones
+                    {isEN ? 'Terms and Conditions' : 'Términos y Condiciones'}
                   </a>
                   <span className="text-[#3f3f4c]">|</span>
                   <a href="#privacidad" onClick={(e) => e.preventDefault()} className="text-[#7c7c88] no-underline hover:text-white">
-                    Política de privacidad
+                    {isEN ? 'Privacy Policy' : 'Política de privacidad'}
                   </a>
                 </div>
               </div>
@@ -2227,7 +2333,7 @@ export default function App() {
 
       {screen === 'exito' && selectedPkg && (
         <div className="screen screen-exito" id="pantalla-exito">
-          <div className="recibo-oficial bg-[#18181E]">
+          <div className="recibo-oficial bg-[#1b1b25]">
             <div className="relative flex min-h-[250px] w-full flex-col items-center justify-center overflow-hidden bg-[#1e1e26] px-6 pb-9 pt-10 text-center md:min-h-[300px]">
               <img
                 src="https://assets.garena.com/gop/mshop/www/live/assets/free-fire-0273c16e.jpg"
@@ -2283,12 +2389,12 @@ export default function App() {
                   </linearGradient>
                 </defs>
               </svg>
-              <div className="mb-2 text-xl/none font-bold text-text-title">¡Pago finalizado!</div>
+              <div className="mb-2 text-xl/none font-bold text-text-title">{isEN ? 'Payment completed!' : '¡Pago finalizado!'}</div>
               <div className="flex flex-col gap-2 text-base text-gray-200">
                 <div className="flex flex-col items-center">
-                  ID del movimiento
+                  {isEN ? 'Transaction ID' : 'ID del movimiento'}
                   <div className="mt-1 flex items-center">
-                    <span id="id-movimiento-texto" className="select-all text-lg text-white drop-shadow-md">
+                    <span id="id-movimiento-texto" className="select-all font-['Inter'] text-lg font-semibold tracking-normal text-gray-200 drop-shadow-md">
                       {txId}
                     </span>
                     <button
@@ -2344,41 +2450,41 @@ export default function App() {
                       copiedId ? 'opacity-100' : 'opacity-0'
                     }`}
                   >
-                    ID copiado
+                    {isEN ? 'ID copied' : 'ID copiado'}
                   </p>
                 </div>
               </div>
               </div>
             </div>
 
-            <div className="mx-auto flex w-full max-w-[560px] flex-col bg-[#18181E] px-6 pb-10 pt-6">
+            <div className="mx-auto flex w-full max-w-[560px] flex-col bg-[#1b1b25] px-6 pb-10 pt-6">
               {isSpecialOffer ? (
                 <div className="flex w-full items-center justify-between gap-4 text-base text-[#d7d7df]">
-                  <span className="shrink-0">Monto total</span>
+                  <span className="shrink-0">{isEN ? 'Total amount' : 'Monto total'}</span>
                   <span id="exito-cant" className="text-right text-base font-semibold text-white">
-                    {selectedPkg.nombre}
+                    {getPkgName(selectedPkg)}
                   </span>
                 </div>
               ) : (
                 <>
                   <div className="flex w-full items-center justify-between text-base text-[#d7d7df]">
-                    <span>Monto total</span>
-                    <span className="flex items-center gap-1.5 text-base font-semibold text-white">
+                    <span>{isEN ? 'Total amount' : 'Monto total'}</span>
+                    <span className="flex items-center gap-1.5 font-['Inter'] text-base font-semibold tracking-normal text-gray-200">
                       <img src={URL_DIAMANTE} alt="Diamond" className="h-4 w-4 object-contain" />
                       <span id="exito-cant">{totalDiamantes.toLocaleString('en-US')}</span>
                     </span>
                   </div>
                   <div className="mt-3.5 flex w-full flex-col gap-3 rounded-lg border border-[#2d2d3a] bg-[#24242f] px-4 py-3.5 text-sm">
                     <div className="flex items-center justify-between text-[#c8c8d4]">
-                      <span>Precio inicial</span>
-                      <span className="flex items-center gap-1.5 text-white">
+                      <span>{isEN ? 'Base Price' : 'Precio inicial'}</span>
+                      <span className="flex items-center gap-1.5 font-['Inter'] font-semibold tracking-normal text-gray-200">
                         <img src={URL_DIAMANTE} alt="Diamond" className="h-3.5 w-3.5 object-contain" />
                         <span id="exito-cant-inicial">{selectedPkg.cant.toLocaleString('en-US')}</span>
                       </span>
                     </div>
                     <div className="flex items-center justify-between text-[#c8c8d4]">
-                      <span>+ Bonus General</span>
-                      <span className="flex items-center gap-1.5 text-white">
+                      <span>{isEN ? '+ General Bonus' : '+ Bonus General'}</span>
+                      <span className="flex items-center gap-1.5 font-['Inter'] font-semibold tracking-normal text-gray-200">
                         <img src={URL_DIAMANTE} alt="Diamond" className="h-3.5 w-3.5 object-contain" />
                         <span id="exito-bonus">{bonus.toLocaleString('en-US')}</span>
                       </span>
@@ -2388,24 +2494,24 @@ export default function App() {
               )}
               <div className="mt-6 flex w-full flex-col gap-5 text-[15px] text-[#c8c8d4]">
                 <div className="flex items-center justify-between">
-                  <span>Precio</span>
-                  <span id="exito-precio" className="font-semibold text-white">
+                  <span>{isEN ? 'Price' : 'Precio'}</span>
+                  <span id="exito-precio" className="font-['Inter'] font-semibold tracking-normal text-gray-200">
                     US$ {selectedPkg.precio.toFixed(2)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span>Juego</span>
+                  <span>{isEN ? 'Game' : 'Juego'}</span>
                   <span className="text-white">Free Fire</span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span>Método de pago</span>
+                  <span>{isEN ? 'Payment Method' : 'Método de pago'}</span>
                   <span id="exito-metodo" className="text-white">
                     PayPal
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span>Tiempo de movimiento</span>
-                  <span id="exito-tiempo" className="text-white">
+                  <span>{isEN ? 'Transaction Time' : 'Tiempo de movimiento'}</span>
+                  <span id="exito-tiempo" className="font-['Inter'] font-semibold tracking-normal text-gray-200">
                     {txTime}
                   </span>
                 </div>
@@ -2416,15 +2522,15 @@ export default function App() {
                 onClick={handleReturnHome}
                 className="mt-10 w-full cursor-pointer rounded-md bg-[#ea3e33] py-3.5 text-sm font-bold text-white transition-colors hover:bg-[#d6342a] active:scale-[0.99]"
               >
-                Volver a Página de Inicio
+                {isEN ? 'Back to Home' : 'Volver a Página de Inicio'}
               </button>
             </div>
             <div className="mt-auto w-full px-4 pb-6 pt-8">
               <div className="mx-auto flex w-full max-w-[980px] flex-col items-center justify-between gap-2 border-t border-[#262630] pt-5 text-xs text-[#7c7c88] md:flex-row">
-                <div>© Garena Online. Todos los derechos reservados.</div>
+                <div>{isEN ? '© Garena Online. All rights reserved.' : '© Garena Online. Todos los derechos reservados.'}</div>
                 <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1">
                   <a href="#preguntas" onClick={(e) => e.preventDefault()} className="text-[#7c7c88] no-underline hover:text-white">
-                    Preguntas
+                    {isEN ? 'FAQ' : 'Preguntas'}
                   </a>
                   <span className="text-[#3f3f4c]">|</span>
                   <a href="#ayuda" onClick={(e) => e.preventDefault()} className="text-[#7c7c88] no-underline hover:text-white">
@@ -2439,11 +2545,11 @@ export default function App() {
                     }}
                     className="text-[#7c7c88] no-underline hover:text-white"
                   >
-                    Términos y Condiciones
+                    {isEN ? 'Terms and Conditions' : 'Términos y Condiciones'}
                   </a>
                   <span className="text-[#3f3f4c]">|</span>
                   <a href="#privacidad" onClick={(e) => e.preventDefault()} className="text-[#7c7c88] no-underline hover:text-white">
-                    Política de privacidad
+                    {isEN ? 'Privacy Policy' : 'Política de privacidad'}
                   </a>
                 </div>
               </div>
@@ -2497,7 +2603,7 @@ export default function App() {
               <div className="pt-8">
                 <h2 className="text-[18px] font-bold leading-tight text-white">Free Fire</h2>
                 <p className="mt-1 text-[13px] leading-snug text-[#a8a8b3]">
-                  Inicia sesión para promociones adicionales
+                  {isEN ? 'Log in for extra promotions' : 'Inicia sesión para promociones adicionales'}
                 </p>
               </div>
             </div>
@@ -2513,7 +2619,7 @@ export default function App() {
                   className="mb-2 flex items-center gap-1 text-[15px]/4 font-medium text-text-title"
                   htmlFor="player-id-modal"
                 >
-                  ID de jugador
+                  {isEN ? 'Player ID' : 'ID de jugador'}
                   <span className="inline-flex text-sm text-text-title/80">
                     <QuestionIcon />
                   </span>
@@ -2525,7 +2631,7 @@ export default function App() {
                     type="text"
                     inputMode="numeric"
                     autoComplete="off"
-                    placeholder="Introduce el ID del jugador aquí."
+                    placeholder={isEN ? 'Please enter player ID here.' : 'Introduce el ID del jugador aquí.'}
                     value={playerId}
                     onChange={handlePlayerIdChange}
                     onPaste={handlePlayerIdPaste}
@@ -2560,7 +2666,7 @@ export default function App() {
                     <div className="absolute left-0 right-0 top-full z-30 mt-2 overflow-hidden rounded-lg border border-[#3a3a45]/80 bg-[#1f1f28] shadow-2xl">
                       {recentPlayers.length === 0 ? (
                         <div className="px-4 py-3 text-center text-xs text-text-secondary">
-                          No hay consultas recientes todavía.
+                          {isEN ? 'No recent lookups yet.' : 'No hay consultas recientes todavía.'}
                         </div>
                       ) : (
                         <div className="divide-y divide-[#333340]/70 py-1">
@@ -2612,14 +2718,14 @@ export default function App() {
                   disabled={isVerifying}
                   className="mt-4 h-[46px] w-full cursor-pointer rounded-md border-none bg-[#e4372e] text-[15px] font-bold text-white transition-colors hover:bg-[#cf2f27] disabled:grayscale"
                 >
-                  {isVerifying ? 'Verificando...' : 'Iniciar Sesión'}
+                  {isVerifying ? (isEN ? 'Verifying...' : 'Verificando...') : (isEN ? 'Login' : 'Iniciar Sesión')}
                 </button>
               </form>
 
               <div className="mt-5 flex flex-col items-center gap-3.5 text-xs text-text-secondary md:text-sm/[22px]">
                 <div className="flex w-full items-center gap-3 text-center">
                   <span className="h-px flex-1 bg-[#3d3d46]" />
-                  <span className="shrink-0">O ingresa con una cuenta</span>
+                  <span className="shrink-0 font-normal">{isEN ? 'Or login with an account' : 'O ingresa con una cuenta'}</span>
                   <span className="h-px flex-1 bg-[#3d3d46]" />
                 </div>
                 <SocialLoginIcons />
@@ -2637,9 +2743,11 @@ export default function App() {
           <div className="grid h-full w-full place-items-center p-2">
             <div className="relative flex w-80 flex-col gap-5 rounded-lg bg-[#252531] p-6 text-center shadow-lg">
               <div className="flex flex-col gap-3">
-                <h2 className="text-base/none font-bold text-[#d3d3d6]">¿No es tu cuenta?</h2>
+                <h2 className="text-base/none font-bold text-[#d3d3d6]">{isEN ? 'Not your account?' : '¿No es tu cuenta?'}</h2>
                 <p className="text-sm/[22px] text-[#b7b5bb]">
-                  Por favor cierra sesión e inicia sesión con una nueva cuenta
+                  {isEN
+                    ? 'Please log out and sign in with a new account'
+                    : 'Por favor cierra sesión e inicia sesión con una nueva cuenta'}
                 </p>
               </div>
               <div className="flex gap-4">
@@ -2649,7 +2757,7 @@ export default function App() {
                   onClick={() => setShowLogoutModal(false)}
                   className="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-md border border-[#e4372e] bg-[#1b1b25] px-5 py-1 text-center text-sm font-bold leading-none text-[#e4372e] transition-colors hover:bg-[#2a1f24]"
                 >
-                  Cancelar
+                  {isEN ? 'Cancel' : 'Cancelar'}
                 </button>
                 <button
                   id="btn-confirmar-salir"
@@ -2657,7 +2765,7 @@ export default function App() {
                   onClick={handleConfirmLogout}
                   className="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-md border-none bg-[#e4372e] px-5 py-1 text-center text-sm font-bold leading-none text-white transition-colors hover:bg-[#cf2f27]"
                 >
-                  Salir
+                  {isEN ? 'Log out' : 'Salir'}
                 </button>
               </div>
             </div>
@@ -2825,10 +2933,51 @@ export default function App() {
         user={fbUser}
         profile={userProfile}
         isAdmin={isUserAdmin}
+        localDeviceLabel={localDevice.label}
         onSignIn={handleGoogleSignIn}
         onSignOut={handleGoogleSignOut}
         authError={authError}
       />
+
+      {offerInfoModal && (
+        <div
+          id="modal-info-oferta"
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-[100004] flex items-center justify-center bg-black/65 p-4"
+          onClick={() => setOfferInfoModal(null)}
+        >
+          <div
+            className="flex w-full max-w-[332px] flex-col items-center rounded-xl bg-[#252531] px-5 pb-5 pt-4 text-center shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {offerInfoModal.img && (
+              <div className="mb-3 flex h-[168px] w-full items-center justify-center overflow-hidden">
+                <img
+                  src={offerInfoModal.img}
+                  alt={getPkgName(offerInfoModal)}
+                  className="max-h-full max-w-full object-contain"
+                />
+              </div>
+            )}
+            <h3 className="m-0 text-[18px] font-bold leading-snug text-white">
+              {getPkgName(offerInfoModal)}
+            </h3>
+            {getPkgDesc(offerInfoModal) && (
+              <p className="mt-2.5 text-[13.5px] font-medium leading-[1.48] text-[#dcdce6]">
+                {getPkgDesc(offerInfoModal)}
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={() => setOfferInfoModal(null)}
+              className="mt-5 h-[42px] w-full cursor-pointer rounded-md border-none bg-[#e4372e] text-[14px] font-bold text-white transition-colors hover:bg-[#cf2f27]"
+            >
+              OK
+            </button>
+          </div>
+        </div>
+      )}
 
       {showTermsPage && <TermsOfServicePage onClose={() => setShowTermsPage(false)} />}
 

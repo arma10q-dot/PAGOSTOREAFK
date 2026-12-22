@@ -5,6 +5,20 @@ import type { UserProfile } from './AccountAccessModal';
 
 export type AccessBlockReason = 'account-blocked' | 'device-blocked' | null;
 
+const ADMIN_WHATSAPP_DIGITS = '593979700321';
+const ADMIN_WHATSAPP_DISPLAY = '+593 979700321';
+
+function detectEmailProvider(email?: string | null): string {
+  const lower = (email || '').toLowerCase();
+  const domain = lower.split('@')[1] || '';
+  if (domain.includes('gmail') || domain.includes('googlemail')) return 'Gmail';
+  if (domain.includes('hotmail')) return 'Hotmail';
+  if (domain.includes('outlook') || domain.includes('live') || domain.includes('msn')) return 'Outlook';
+  if (domain.includes('yahoo')) return 'Yahoo';
+  if (domain.includes('icloud') || domain.includes('me.com')) return 'iCloud';
+  return 'correo electrónico';
+}
+
 interface AccessGateProps {
   authReady: boolean;
   user: User | null;
@@ -40,24 +54,40 @@ export default function AccessGate({
 
   const userCode = user ? profile?.accessCode || generateAccessCode(user.uid) : '';
   const isExpired = Boolean(profile && profile.expiresAtMs > 0 && profile.expiresAtMs <= Date.now());
+  const emailProvider = detectEmailProvider(user?.email);
 
-  const badgeLabel =
+  const headline =
     blockReason === 'account-blocked'
-      ? 'Bloqueado'
+      ? 'Cuenta Bloqueada'
       : blockReason === 'device-blocked'
-        ? 'Dispositivo bloqueado'
+        ? 'Dispositivo Bloqueado'
         : isExpired
-          ? 'Expirado'
-          : 'Sin activar';
+          ? 'VIP Finalizado'
+          : 'Activación Requerida';
 
-  const isDangerBadge = Boolean(blockReason) || isExpired;
+  const subtitleNode =
+    blockReason === 'account-blocked' ? (
+      <>Tu cuenta de <span className="font-semibold text-white">{emailProvider}</span> fue bloqueada por el administrador.</>
+    ) : blockReason === 'device-blocked' ? (
+      <>
+        Este dispositivo{localDeviceLabel ? ` (${localDeviceLabel})` : ''} fue bloqueado por el administrador y no puede abrir esta cuenta.
+      </>
+    ) : isExpired ? (
+      <>
+        Has completado el <strong className="font-semibold text-white">tiempo VIP</strong> asignado a tu cuenta de{' '}
+        <span className="font-semibold text-white">{emailProvider}</span>.
+      </>
+    ) : (
+      <>
+        Tu cuenta de <span className="font-semibold text-white">{emailProvider}</span> aún no cuenta con un{' '}
+        <strong className="font-semibold text-white">plan VIP activo</strong>.
+      </>
+    );
 
-  const statusMessage =
-    blockReason === 'account-blocked'
-      ? 'Tu cuenta fue bloqueada por el dueño. Comunícate con él para revisar tu acceso.'
-      : blockReason === 'device-blocked'
-        ? 'Este dispositivo fue bloqueado por el dueño y no puede abrir la cuenta.'
-        : 'Envía este código al dueño para activar tu tiempo. La página se desbloqueará automáticamente cuando tu cuenta sea activada.';
+  const waMessage = encodeURIComponent(
+    `Hola administrador CRXZ, solicito la activación de mi acceso VIP.\n\nSite ID: ${userCode}\nCorreo: ${user?.email || ''}`
+  );
+  const waHref = `https://wa.me/${ADMIN_WHATSAPP_DIGITS}?text=${waMessage}`;
 
   const handleCopyCode = async () => {
     if (!userCode) return;
@@ -73,45 +103,34 @@ export default function AccessGate({
   return (
     <div
       id="pantalla-acceso-requerido"
-      className="fixed inset-0 z-[50] flex overflow-y-auto bg-[#18181e] p-4 text-white"
+      className="fixed inset-0 z-[50] flex overflow-y-auto bg-[#0c0f16]/95 p-4 text-white backdrop-blur-sm"
     >
-      <div className="mx-auto my-auto w-full max-w-[400px] overflow-hidden rounded-xl border border-[#3f3f4e] bg-[#252531] shadow-2xl">
-        <div className="border-b border-[#3a3a47] bg-[#1f1f2a] px-6 py-5 text-center">
-          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-[#464554]">
-            {user?.photoURL ? (
-              <img
-                src={user.photoURL}
-                alt={user.displayName || 'Usuario'}
-                className="h-full w-full rounded-full object-cover"
-              />
-            ) : (
-              <svg viewBox="0 0 24 24" fill="currentColor" className="h-8 w-8 text-[#7b7a8a]">
-                <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" />
-              </svg>
-            )}
-          </div>
-          <h1 className="text-[19px] font-bold tracking-tight text-white">
-            Dueño Moderator CRXZ
-          </h1>
-          <p className="mt-1 text-xs text-[#a8a8b3]">
-            Acceso privado protegido
-          </p>
-        </div>
+      <div className="mx-auto my-auto w-full max-w-[420px] overflow-hidden rounded-2xl border border-[#242c3c] bg-[#121620] shadow-[0_24px_80px_rgba(0,0,0,0.75)]">
+        <div className="h-[3px] w-full bg-gradient-to-r from-[#e4372e] via-[#f59e0b] to-[#e4372e]" />
 
-        <div className="px-6 py-6">
+        <div className="px-6 py-7 sm:px-7">
           {!authReady ? (
-            <div className="flex flex-col items-center gap-3 py-4 text-center">
-              <div className="h-7 w-7 animate-spin rounded-full border-2 border-[#3f3f4e] border-t-[#e4372e]" />
-              <p className="text-sm text-[#a8a8b3]">Verificando acceso...</p>
+            <div className="flex flex-col items-center gap-3 py-8 text-center">
+              <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#2a3142] border-t-[#e4372e]" />
+              <p className="text-sm text-[#9aa3b5]">Verificando acceso...</p>
             </div>
           ) : !user ? (
             <div className="flex flex-col items-center text-center">
-              <p className="text-sm leading-relaxed text-[#d7d7d9]">
-                Inicia sesión con tu cuenta de Google para obtener tu código de activación y acceder.
+              <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-2xl border border-[#e4372e]/35 bg-[#e4372e]/12 shadow-[0_0_28px_rgba(228,55,46,0.22)]">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" className="h-7 w-7 text-[#f87171]">
+                  <rect x="4" y="11" width="16" height="10" rx="2" />
+                  <path d="M8 11V7a4 4 0 0 1 8 0v4" strokeLinecap="round" />
+                </svg>
+              </div>
+              <h1 className="text-[22px] font-bold tracking-tight text-white">
+                Dueño Moderator CRXZ
+              </h1>
+              <p className="mt-2 text-sm leading-relaxed text-[#9aa3b5]">
+                Inicia sesión con tu cuenta de Google para obtener tu Site ID y solicitar la activación VIP.
               </p>
 
               {authError && (
-                <p className="mt-4 w-full rounded-md border border-[#e4372e]/40 bg-[#e4372e]/10 px-3 py-2 text-xs text-[#fca5a5]">
+                <p className="mt-4 w-full rounded-lg border border-[#e4372e]/40 bg-[#e4372e]/10 px-3 py-2 text-xs text-[#fca5a5]">
                   {authError}
                 </p>
               )}
@@ -120,7 +139,7 @@ export default function AccessGate({
                 type="button"
                 onClick={() => void handleSignIn()}
                 disabled={signingIn}
-                className="mt-6 flex h-11 w-full cursor-pointer items-center justify-center gap-2.5 rounded-md border-none bg-[#e4372e] text-sm font-bold text-white transition-colors hover:bg-[#cf2f27] disabled:opacity-60"
+                className="mt-6 flex h-11 w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl border-none bg-[#e4372e] text-sm font-bold text-white transition-colors hover:bg-[#cf2f27] disabled:opacity-60"
               >
                 <span className="flex h-5 w-5 items-center justify-center rounded-full bg-white">
                   <svg viewBox="0 0 28 28" className="h-4 w-4">
@@ -134,68 +153,108 @@ export default function AccessGate({
               </button>
             </div>
           ) : (
-            <div className="flex flex-col gap-4">
-              <div className="flex items-center justify-between gap-2 rounded-lg border border-[#3a3a47] bg-[#1e1e26] px-3.5 py-2.5">
-                <div className="min-w-0">
-                  <div className="truncate text-xs font-semibold text-white">
-                    {user.displayName || profile?.displayName || 'Usuario'}
-                  </div>
-                  <div className="truncate text-[11px] text-[#a8a8b3]">{user.email}</div>
-                </div>
-                <span
-                  className={`shrink-0 rounded border px-2 py-0.5 text-[10px] font-semibold ${
-                    isDangerBadge
-                      ? 'border-[#e4372e]/40 bg-[#e4372e]/10 text-[#fca5a5]'
-                      : 'border-[#3f3f4e] bg-[#2a2a36] text-[#d7d7d9]'
-                  }`}
-                >
-                  {badgeLabel}
-                </span>
+            <div className="flex flex-col items-center">
+              {/* Glowing red lock icon */}
+              <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-2xl border border-[#e4372e]/40 bg-[#e4372e]/12 shadow-[0_0_32px_rgba(228,55,46,0.28)]">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" className="h-7 w-7 text-[#f87171]">
+                  <rect x="4" y="11" width="16" height="10" rx="2" />
+                  <path d="M8 11V7a4 4 0 0 1 8 0v4" strokeLinecap="round" />
+                </svg>
               </div>
 
-              {blockReason && localDeviceLabel && (
-                <div className="rounded-lg border border-[#e4372e]/40 bg-[#e4372e]/10 px-3.5 py-3 text-xs leading-relaxed text-[#fca5a5]">
-                  <div className="text-[#d7d7d9]">
-                    Este equipo: <strong className="text-white">{localDeviceLabel}</strong>
-                  </div>
-                </div>
-              )}
+              <h1 className="text-center text-[22px] font-bold tracking-tight text-white">
+                {headline}
+              </h1>
+              <p className="mt-2 max-w-[330px] text-center text-[13.5px] leading-relaxed text-[#9aa3b5]">
+                {subtitleNode}
+              </p>
 
               {authError && (
-                <p className="rounded-md border border-[#e4372e]/40 bg-[#e4372e]/10 px-3 py-2 text-xs text-[#fca5a5]">
+                <p className="mt-4 w-full rounded-lg border border-[#e4372e]/40 bg-[#e4372e]/10 px-3 py-2 text-center text-xs text-[#fca5a5]">
                   {authError}
                 </p>
               )}
 
-              <div className="rounded-lg border border-[#3f3f4e] bg-[#1b1b25] p-4 text-center">
-                <div className="text-[11px] font-medium uppercase tracking-wider text-[#a8a8b3]">
-                  Tu código de activación
+              {/* Site ID Box */}
+              <div className="mt-6 w-full rounded-xl border border-[#283042] bg-[#161b26] px-4 py-3.5">
+                <div className="text-[10.5px] font-bold uppercase tracking-[0.06em] text-[#f87171]">
+                  Tu ID de sitio (Site ID):
                 </div>
-                <div
-                  id="codigo-activacion-usuario"
-                  className="mt-2 select-all text-2xl font-bold tracking-[0.14em] text-white"
-                >
-                  {userCode}
+                <div className="mt-2 flex items-center justify-between gap-3">
+                  <span
+                    id="codigo-activacion-usuario"
+                    className="select-all truncate font-['Inter'] text-[20px] font-bold tracking-[0.06em] text-white"
+                  >
+                    {userCode}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyCode()}
+                    className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-[#e4372e]/45 bg-[#2a1d24] px-3 py-1.5 text-xs font-semibold text-[#fca5a5] transition-colors hover:border-[#e4372e] hover:bg-[#e4372e] hover:text-white"
+                  >
+                    {copied ? 'ID copiado' : 'Copiar ID'}
+                    {!copied && (
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-3.5 w-3.5">
+                        <rect x="9" y="9" width="13" height="13" rx="2" />
+                        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                      </svg>
+                    )}
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => void handleCopyCode()}
-                  className="mt-3.5 h-9 w-full cursor-pointer rounded-md border-none bg-[#e4372e] text-xs font-bold text-white transition-colors hover:bg-[#cf2f27]"
-                >
-                  {copied ? 'Código copiado' : 'Copiar código'}
-                </button>
               </div>
 
-              <p className="text-center text-xs leading-relaxed text-[#a8a8b3]">
-                {statusMessage}
-              </p>
+              {/* Info Box */}
+              <div className="mt-3.5 flex w-full items-start gap-3 rounded-xl border border-[#283042] bg-[#161b26] px-4 py-3.5">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.9"
+                  className="mt-0.5 h-5 w-5 shrink-0 text-[#60a5fa]"
+                >
+                  <path d="M12 3l7 3v5c0 4.8-3 8.9-7 10-4-1.1-7-5.2-7-10V6l7-3z" strokeLinejoin="round" />
+                </svg>
+                <div className="text-[12.5px] leading-relaxed text-[#b4bccb]">
+                  <p className="m-0">
+                    Para continuar usando la tienda, envía tu{' '}
+                    <strong className="font-semibold text-[#f87171]">Site ID</strong> al administrador por{' '}
+                    <strong className="font-semibold text-white">WhatsApp</strong> (
+                    <a
+                      href={waHref}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-semibold text-[#38bdf8] underline decoration-[#38bdf8]/60 hover:text-white"
+                    >
+                      {ADMIN_WHATSAPP_DISPLAY}
+                    </a>
+                    ).
+                  </p>
+                  <p className="mt-1.5 mb-0 italic text-[#8e97aa]">
+                    El proceso de activación lo realiza únicamente el administrador CRXZ.
+                  </p>
+                </div>
+              </div>
 
+              {/* WhatsApp Direct CTA */}
+              <a
+                href={waHref}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-5 flex h-11 w-full items-center justify-center gap-2.5 rounded-xl border border-[#25d366]/55 bg-[#123d2e] text-[13.5px] font-bold text-white no-underline shadow-[0_0_24px_rgba(37,211,102,0.16)] transition-colors hover:bg-[#195640]"
+              >
+                <svg viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4 text-[#4ade80]">
+                  <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91C21.95 6.45 17.5 2 12.04 2zm5.82 14.12c-.24.68-1.41 1.3-1.95 1.38-.5.07-1.13.1-1.82-.12-.42-.13-.96-.31-1.65-.61-2.9-1.25-4.79-4.18-4.94-4.38-.14-.19-1.18-1.57-1.18-2.99 0-1.42.74-2.12 1.01-2.41.26-.29.58-.36.77-.36.19 0 .39 0 .56.01.18.01.42-.07.66.5.24.58.82 2 .89 2.15.07.14.12.31.02.5-.1.19-.14.31-.29.48-.14.17-.3.38-.43.5-.14.14-.29.3-.13.58.17.29.75 1.23 1.61 2 1.1.98 2.03 1.29 2.32 1.43.29.14.46.12.63-.07.17-.19.72-.84.91-1.13.19-.29.39-.24.65-.14.26.1 1.68.79 1.97.94.29.14.48.22.55.34.07.12.07.7-.17 1.38z" />
+                </svg>
+                Contactar para Activación · {ADMIN_WHATSAPP_DISPLAY}
+              </a>
+
+              {/* Switch Account small link */}
               <button
                 type="button"
                 onClick={() => void onSignOut()}
-                className="h-10 w-full cursor-pointer rounded-md border border-[#3f3f4e] bg-[#1e1e26] text-xs font-semibold text-[#d7d7d9] transition-colors hover:bg-[#353542]"
+                className="mt-4 cursor-pointer border-none bg-transparent p-1 text-[12px] text-[#9aa3b5] underline decoration-[#9aa3b5]/50 underline-offset-2 transition-colors hover:text-white"
               >
-                Cerrar sesión
+                Iniciar sesión con otra cuenta de Google u otro correo
               </button>
             </div>
           )}

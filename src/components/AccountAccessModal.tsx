@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   collection,
   deleteDoc,
@@ -77,14 +77,33 @@ const UNIT_LABELS: Record<DurationUnit, string> = {
   d: 'días',
 };
 
-function parseDurationMs(amountRaw: string, unit: DurationUnit): { ms: number; label: string } | null {
+const UNIT_FULL_LABELS: Record<DurationUnit, (n: number) => string> = {
+  s: (n) => (n === 1 ? '1 Segundo' : `${n} Segundos`),
+  m: (n) => (n === 1 ? '1 Minuto' : `${n} Minutos`),
+  h: (n) => (n === 1 ? '1 Hora' : `${n} Horas`),
+  d: (n) => (n === 1 ? '1 Día' : `${n} Días`),
+};
+
+function parseDurationMs(
+  amountRaw: string,
+  unit: DurationUnit
+): { ms: number; label: string; fullLabel: string } | null {
   const cleaned = amountRaw.replace(/\D/g, '');
   if (!cleaned) return null;
   const amount = parseInt(cleaned, 10);
   if (!Number.isFinite(amount) || amount <= 0) return null;
   const ms = amount * UNIT_MS[unit];
   if (ms < MIN_DURATION_MS || ms > MAX_DURATION_MS) return null;
-  return { ms, label: `${amount} ${UNIT_LABELS[unit]}` };
+  return { ms, label: `${amount} ${UNIT_LABELS[unit]}`, fullLabel: UNIT_FULL_LABELS[unit](amount) };
+}
+
+function presetToFullLabel(presetLabel: string): string {
+  const clean = presetLabel.replace('+', '');
+  const match = /^(\d+)([smhd])$/.exec(clean);
+  if (!match) return clean;
+  const amount = parseInt(match[1], 10);
+  const unit = match[2] as DurationUnit;
+  return UNIT_FULL_LABELS[unit](amount);
 }
 
 interface AccountAccessModalProps {
@@ -94,6 +113,7 @@ interface AccountAccessModalProps {
   user: User | null;
   profile: UserProfile | null;
   isAdmin: boolean;
+  localDeviceLabel?: string;
   onSignIn: () => Promise<void>;
   onSignOut: () => Promise<void>;
   authError: string | null;
@@ -113,6 +133,53 @@ function formatRemaining(msLeft: number): string {
   return `${secs}s`;
 }
 
+function formatRemainingCompact(msLeft: number): string {
+  if (msLeft <= 0) return '0m';
+  const totalSec = Math.floor(msLeft / 1000);
+  const days = Math.floor(totalSec / 86400);
+  const hours = Math.floor((totalSec % 86400) / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  const secs = totalSec % 60;
+
+  if (days > 0) return `${days}d ${hours}h`;
+  if (hours > 0) return `${hours}h ${mins}m`;
+  if (mins > 0) return `${mins}m ${secs}s`;
+  return `${secs}s`;
+}
+
+function formatSessionDuration(msElapsed: number): string {
+  const totalMin = Math.max(0, Math.floor(msElapsed / 60000));
+  const hours = Math.floor(totalMin / 60);
+  const mins = totalMin % 60;
+  if (hours > 0) return `${hours}h ${mins}m`;
+  return `${mins}m`;
+}
+
+function formatClockHHMM(ms: number): string {
+  try {
+    return new Date(ms).toLocaleTimeString('es-ES', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+  } catch {
+    return '--:--';
+  }
+}
+
+function formatExactDateTime12h(date: Date): string {
+  const yyyy = date.getFullYear();
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const dd = String(date.getDate()).padStart(2, '0');
+  let hh = date.getHours();
+  const ampm = hh >= 12 ? 'PM' : 'AM';
+  hh = hh % 12 || 12;
+  const hhStr = String(hh).padStart(2, '0');
+  const min = String(date.getMinutes()).padStart(2, '0');
+  const sec = String(date.getSeconds()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd} ${hhStr}:${min}:${sec} ${ampm}`;
+}
+
 function formatTimestamp(ts?: Timestamp | null): string {
   if (!ts) return 'Reciente';
   try {
@@ -130,20 +197,84 @@ function formatTimestamp(ts?: Timestamp | null): string {
   }
 }
 
-function formatExpiryDate(ms: number): string {
-  if (!ms || ms <= 0) return '—';
-  try {
-    return new Date(ms).toLocaleString('es-ES', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-    });
-  } catch {
-    return '—';
+function computeVipRefNumber(uid: string, expiresAtMs: number): string {
+  const seed = `${uid}-${expiresAtMs}`;
+  let hash = 0;
+  for (let i = 0; i < seed.length; i += 1) {
+    hash = (hash * 31 + seed.charCodeAt(i)) % 90000;
   }
+  return String(10000 + Math.abs(hash));
+}
+
+function getIsoWeekKey(date: Date): string {
+  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  const dayNum = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+  return `${d.getUTCFullYear()}-W${weekNo}`;
+}
+
+// Mon=0 .. Sun=6
+function getWeekdayIndex(date: Date): number {
+  const day = date.getDay();
+  return day === 0 ? 6 : day - 1;
+}
+
+const WEEKLY_STORAGE_KEY = 'crxz_weekly_usage_v1';
+const SESSION_START_KEY = 'crxz_session_start_ms';
+
+function readOrInitSessionStart(): number {
+  try {
+    const raw = sessionStorage.getItem(SESSION_START_KEY);
+    const parsed = raw ? Number(raw) : NaN;
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    const now = Date.now();
+    sessionStorage.setItem(SESSION_START_KEY, String(now));
+    return now;
+  } catch {
+    return Date.now();
+  }
+}
+
+function readWeeklyMinutes(): number[] {
+  const weekKey = getIsoWeekKey(new Date());
+  try {
+    const raw = localStorage.getItem(WEEKLY_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as { week?: string; days?: number[] };
+      if (parsed.week === weekKey && Array.isArray(parsed.days) && parsed.days.length === 7) {
+        return parsed.days.map((n) => (Number.isFinite(Number(n)) ? Math.max(0, Number(n)) : 0));
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return [0, 0, 0, 0, 0, 0, 0];
+}
+
+function buildVipActivationMessage(params: {
+  userName: string;
+  siteId: string;
+  email: string;
+  planDuration: string;
+  activatedAt: Date;
+  expiresAtMs: number;
+}): string {
+  const activatedStr = formatExactDateTime12h(params.activatedAt);
+  const expiryStr = formatExactDateTime12h(new Date(params.expiresAtMs));
+  return [
+    '🌟 VIP MEMBERSHIP ACTIVATED 🌟',
+    '━━━━━━━━━━━━━━━━━━━━',
+    `👤 User Name: ${params.userName}`,
+    `🆔 Site ID: ${params.siteId}`,
+    `📧 Email: ${params.email}`,
+    `👑 Plan Duration: ${params.planDuration}`,
+    `📅 Activated On: ${activatedStr}`,
+    `⏳ Valid Until (Expiry): ${expiryStr}`,
+    '⚡ Status: ACTIVE & UNLOCKED 🟢',
+    '👑 Administrador : programer crxz👑',
+  ].join('\n');
 }
 
 function getStatusInfo(profile: UserProfile | null, nowMs: number, isProfileAdmin: boolean) {
@@ -170,8 +301,8 @@ function getStatusInfo(profile: UserProfile | null, nowMs: number, isProfileAdmi
   }
   if (profile.active && profile.expiresAtMs > nowMs) {
     return {
-      label: 'Activo',
-      tone: 'text-[#6ee7b7] border-[#10b981]/40 bg-[#10b981]/10',
+      label: 'VIP Activo',
+      tone: 'text-[#4ade80] border-[#10b981]/40 bg-[#10b981]/12',
       isActive: true,
     };
   }
@@ -182,6 +313,8 @@ function getStatusInfo(profile: UserProfile | null, nowMs: number, isProfileAdmi
   };
 }
 
+const WEEK_DAY_LABELS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+
 export default function AccountAccessModal({
   open,
   onClose,
@@ -189,6 +322,7 @@ export default function AccountAccessModal({
   user,
   profile,
   isAdmin,
+  localDeviceLabel,
   onSignIn,
   onSignOut,
   authError,
@@ -199,7 +333,11 @@ export default function AccountAccessModal({
   const [ownQueries, setOwnQueries] = useState<PlayerQueryRecord[]>([]);
   const [ownQueriesLoading, setOwnQueriesLoading] = useState(false);
 
-  const [adminTab, setAdminTab] = useState<'usuarios' | 'mi-historial'>('usuarios');
+  const [userTab, setUserTab] = useState<'historial' | 'bienestar'>('historial');
+  const [sessionStartMs] = useState<number>(() => readOrInitSessionStart());
+  const [weeklyMinutes, setWeeklyMinutes] = useState<number[]>(() => readWeeklyMinutes());
+
+  const [adminTab, setAdminTab] = useState<'usuarios' | 'historial' | 'bienestar'>('usuarios');
   const [usersList, setUsersList] = useState<UserProfile[]>([]);
   const [usersLoading, setUsersLoading] = useState(false);
   const [actionBusyUid, setActionBusyUid] = useState<string | null>(null);
@@ -216,12 +354,34 @@ export default function AccountAccessModal({
 
   const [panelError, setPanelError] = useState<string | null>(null);
   const [panelSuccess, setPanelSuccess] = useState<string | null>(null);
+  const [activationReceipt, setActivationReceipt] = useState<string | null>(null);
+  const [copiedReceipt, setCopiedReceipt] = useState(false);
 
   const [codeInput, setCodeInput] = useState('');
   const [codeAmount, setCodeAmount] = useState('24');
   const [codeUnit, setCodeUnit] = useState<DurationUnit>('h');
   const [activatingByCode, setActivatingByCode] = useState(false);
   const [copiedOwnCode, setCopiedOwnCode] = useState(false);
+
+  // Track real weekly minutes while page is active
+  useEffect(() => {
+    const tick = () => {
+      const idx = getWeekdayIndex(new Date());
+      const weekKey = getIsoWeekKey(new Date());
+      setWeeklyMinutes((prev) => {
+        const next = [...prev];
+        next[idx] = (next[idx] || 0) + 1;
+        try {
+          localStorage.setItem(WEEKLY_STORAGE_KEY, JSON.stringify({ week: weekKey, days: next }));
+        } catch {
+          // ignore
+        }
+        return next;
+      });
+    };
+    const timer = window.setInterval(tick, 60000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -233,7 +393,11 @@ export default function AccountAccessModal({
   const loadQueriesForUser = async (targetUid: string): Promise<PlayerQueryRecord[]> => {
     const path = `users/${targetUid}/queries`;
     try {
-      const q = query(collection(db, 'users', targetUid, 'queries'), orderBy('createdAt', 'desc'), limit(50));
+      const q = query(
+        collection(db, 'users', targetUid, 'queries'),
+        orderBy('createdAt', 'desc'),
+        limit(50)
+      );
       const snap = await getDocs(q);
       return snap.docs.map((d) => {
         const data = d.data() as Omit<PlayerQueryRecord, 'id'>;
@@ -259,7 +423,11 @@ export default function AccountAccessModal({
   const loadDevicesForUser = async (targetUid: string): Promise<DeviceRecord[]> => {
     const path = `users/${targetUid}/devices`;
     try {
-      const q = query(collection(db, 'users', targetUid, 'devices'), orderBy('lastSeenAt', 'desc'), limit(20));
+      const q = query(
+        collection(db, 'users', targetUid, 'devices'),
+        orderBy('lastSeenAt', 'desc'),
+        limit(20)
+      );
       const snap = await getDocs(q);
       return snap.docs.map((d) => d.data() as DeviceRecord);
     } catch (err) {
@@ -316,13 +484,22 @@ export default function AccountAccessModal({
     setPanelError(null);
     if (isAdmin) {
       void refreshUsersList();
-      if (adminTab === 'mi-historial') {
+      if (adminTab === 'historial') {
         void refreshOwnQueries();
       }
     } else {
       void refreshOwnQueries();
     }
   }, [open, user?.uid, isAdmin, adminTab]);
+
+  const ownAccessCode = user ? profile?.accessCode || generateAccessCode(user.uid) : '';
+  const todayIdx = useMemo(() => getWeekdayIndex(new Date(nowMs)), [nowMs]);
+  const sessionElapsedMs = Math.max(0, nowMs - sessionStartMs);
+  const todayTotalMinutes = Math.max(
+    weeklyMinutes[todayIdx] || 0,
+    Math.floor(sessionElapsedMs / 60000)
+  );
+  const maxWeekBar = Math.max(30, todayTotalMinutes, ...weeklyMinutes);
 
   if (!open) return null;
 
@@ -336,14 +513,36 @@ export default function AccountAccessModal({
     }
   };
 
-  const handleAddDuration = async (target: UserProfile, addMs: number, label?: string) => {
+  const handleCopyReceipt = async (text?: string) => {
+    const content = text ?? activationReceipt;
+    if (!content) return;
+    try {
+      await navigator.clipboard.writeText(content);
+      setCopiedReceipt(true);
+      window.setTimeout(() => setCopiedReceipt(false), 2000);
+    } catch {
+      // Clipboard unavailable
+    }
+  };
+
+  const handleAddDuration = async (
+    target: UserProfile,
+    addMs: number,
+    label?: string,
+    fullLabel?: string
+  ) => {
     if (!isAdmin || actionBusyUid) return;
     setActionBusyUid(target.uid);
     setPanelError(null);
     setPanelSuccess(null);
-    const baseMs = target.active && target.expiresAtMs > Date.now() ? target.expiresAtMs : Date.now();
+    const nowDate = new Date();
+    const baseMs =
+      target.active && target.expiresAtMs > nowDate.getTime()
+        ? target.expiresAtMs
+        : nowDate.getTime();
     const cappedMs = Math.min(addMs, MAX_DURATION_MS);
     const nextExpiresAtMs = Math.floor(baseMs + cappedMs);
+    const targetCode = target.accessCode || generateAccessCode(target.uid);
     const path = `users/${target.uid}`;
     try {
       await updateDoc(doc(db, 'users', target.uid), {
@@ -356,6 +555,17 @@ export default function AccountAccessModal({
           u.uid === target.uid ? { ...u, active: true, expiresAtMs: nextExpiresAtMs } : u
         )
       );
+      const durationText = fullLabel || (label ? presetToFullLabel(label) : formatRemaining(cappedMs));
+      const msg = buildVipActivationMessage({
+        userName: target.displayName || 'Usuario',
+        siteId: targetCode,
+        email: target.email,
+        planDuration: durationText,
+        activatedAt: nowDate,
+        expiresAtMs: nextExpiresAtMs,
+      });
+      setActivationReceipt(msg);
+      setCopiedReceipt(false);
       if (label) {
         setPanelSuccess(`Se añadieron ${label} a ${target.email}.`);
       }
@@ -380,7 +590,7 @@ export default function AccountAccessModal({
       setPanelError('Ingresa un tiempo válido entre 1 segundo y 365 días.');
       return;
     }
-    await handleAddDuration(target, parsed.ms, parsed.label);
+    await handleAddDuration(target, parsed.ms, parsed.label, parsed.fullLabel);
     setCustomAmountByUid((prev) => ({ ...prev, [target.uid]: '' }));
   };
 
@@ -436,7 +646,11 @@ export default function AccountAccessModal({
         return;
       }
 
-      const baseMs = target.active && target.expiresAtMs > Date.now() ? target.expiresAtMs : Date.now();
+      const nowDate = new Date();
+      const baseMs =
+        target.active && target.expiresAtMs > nowDate.getTime()
+          ? target.expiresAtMs
+          : nowDate.getTime();
       const nextExpiresAtMs = Math.floor(baseMs + parsed.ms);
       const patch: Record<string, unknown> = {
         active: true,
@@ -455,6 +669,16 @@ export default function AccountAccessModal({
             : u
         )
       );
+      const msg = buildVipActivationMessage({
+        userName: target.displayName || 'Usuario',
+        siteId: normalized,
+        email: target.email,
+        planDuration: parsed.fullLabel,
+        activatedAt: nowDate,
+        expiresAtMs: nextExpiresAtMs,
+      });
+      setActivationReceipt(msg);
+      setCopiedReceipt(false);
       setCodeInput('');
       setPanelSuccess(`Activado ${target.email} (${normalized}) por ${parsed.label}.`);
     } catch (err) {
@@ -661,7 +885,35 @@ export default function AccountAccessModal({
   const ownStatus = getStatusInfo(profile, nowMs, isAdmin);
   const ownMsLeft =
     profile && profile.active && profile.expiresAtMs > nowMs ? profile.expiresAtMs - nowMs : 0;
-  const ownAccessCode = user ? profile?.accessCode || generateAccessCode(user.uid) : '';
+
+  const activatedDate =
+    profile?.updatedAt && typeof profile.updatedAt.toDate === 'function'
+      ? profile.updatedAt.toDate()
+      : profile?.createdAt && typeof profile.createdAt.toDate === 'function'
+        ? profile.createdAt.toDate()
+        : new Date(sessionStartMs);
+
+  const totalPlanDays =
+    profile && profile.expiresAtMs > activatedDate.getTime()
+      ? Math.max(1, Math.round((profile.expiresAtMs - activatedDate.getTime()) / 86400000))
+      : 1;
+
+  const totalPlanMs = Math.max(
+    1,
+    profile && profile.expiresAtMs > activatedDate.getTime()
+      ? profile.expiresAtMs - activatedDate.getTime()
+      : 24 * 60 * 60 * 1000
+  );
+  const ringProgress = ownMsLeft > 0 ? Math.min(1, Math.max(0.06, ownMsLeft / totalPlanMs)) : 0;
+  const ringRadius = 38;
+  const ringCirc = 2 * Math.PI * ringRadius;
+  const ringDashOffset = ringCirc * (1 - ringProgress);
+
+  const vipRefId = user ? `#VIP-${computeVipRefNumber(user.uid, profile?.expiresAtMs || 0)}` : '#VIP-00000';
+  const userInitial = (user?.displayName || profile?.displayName || user?.email || 'U')
+    .trim()
+    .charAt(0)
+    .toUpperCase();
 
   const handleCopyOwnCode = async () => {
     if (!ownAccessCode) return;
@@ -677,28 +929,50 @@ export default function AccountAccessModal({
   return (
     <div
       id="modal-cuenta-acceso"
-      className="fixed inset-0 z-[10002] flex items-center justify-center bg-black/75 p-4"
+      className="fixed inset-0 z-[10002] flex items-center justify-center bg-black/75 p-3 sm:p-4"
       onClick={onClose}
     >
       <div
-        className="flex max-h-[88vh] w-full max-w-[560px] flex-col overflow-hidden rounded-xl border border-[#3f3f4e] bg-[#252531] text-white shadow-2xl"
+        className={`flex max-h-[90vh] w-full flex-col overflow-hidden rounded-2xl border shadow-2xl ${
+          user
+            ? 'max-w-[740px] border-[#1f293b] bg-[#0b101b] text-white'
+            : 'max-w-[560px] border-[#3f3f4e] bg-[#252531] text-white'
+        }`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-[#3a3a47] bg-[#1f1f2a] px-5 py-4">
-          <div className="min-w-0">
-            <h3 className="truncate text-[17px] font-bold tracking-tight text-white">
-              Dueño Moderator CRXZ
-            </h3>
-            <p className="mt-0.5 text-xs text-[#a8a8b3]">
-              {isAdmin ? 'Panel de desarrollador, tiempo y dispositivos' : 'Estado de acceso e historial'}
-            </p>
+        <div
+          className={`flex items-center justify-between border-b px-5 py-4 ${
+            user
+              ? 'border-[#1e2738] bg-[#0d121f]'
+              : 'border-[#3a3a47] bg-[#1f1f2a]'
+          }`}
+        >
+          <div className="flex min-w-0 items-center gap-3">
+            {user && (
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#38bdf8] to-[#4f46e5] text-white shadow-[0_0_20px_rgba(56,189,248,0.3)]">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" className="h-5 w-5">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 7v5l3 2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </div>
+            )}
+            <div className="min-w-0">
+              <h3 className="truncate text-[17px] font-bold tracking-tight text-white">
+                {user ? 'Bienestar & Perfil de Usuario' : 'Dueño Moderator CRXZ'}
+              </h3>
+              <p className="mt-0.5 text-xs text-[#9aa3b5]">
+                {isAdmin
+                  ? 'Dueño Moderator CRXZ · Panel Administrador'
+                  : 'Dueño Moderator CRXZ'}
+              </p>
+            </div>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Cerrar"
-            className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full border-none bg-transparent text-[#a8a8b3] transition-colors hover:bg-[#353542] hover:text-white"
+            className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full border-none bg-transparent text-[#9aa3b5] transition-colors hover:bg-white/10 hover:text-white"
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" className="h-4 w-4">
               <path strokeLinecap="round" strokeLinejoin="round" d="M6 6l12 12M18 6L6 18" />
@@ -707,7 +981,7 @@ export default function AccountAccessModal({
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto px-5 py-4">
+        <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-5">
           {!authReady ? (
             <div className="py-10 text-center text-sm text-[#a8a8b3]">Cargando cuenta...</div>
           ) : !user ? (
@@ -745,136 +1019,499 @@ export default function AccountAccessModal({
               </button>
             </div>
           ) : (
+            /* ===== SIGNED-IN VIEW (USER & ADMIN): BIENESTAR & PERFIL DE USUARIO ===== */
             <div className="flex flex-col gap-4">
-              {/* Signed-in user summary */}
-              <div className="flex items-center justify-between gap-3 rounded-lg border border-[#3a3a47] bg-[#1e1e26] p-3.5">
-                <div className="flex min-w-0 items-center gap-3">
-                  {user.photoURL ? (
-                    <img
-                      src={user.photoURL}
-                      alt={user.displayName || 'Usuario'}
-                      className="h-10 w-10 shrink-0 rounded-full object-cover"
-                    />
-                  ) : (
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#464554]">
-                      <svg viewBox="0 0 24 24" fill="currentColor" className="h-6 w-6 text-[#7b7a8a]">
-                        <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" />
-                      </svg>
+              {/* Profile Card */}
+              <div className="rounded-2xl border border-[#1f293b] bg-[#101624] p-4 sm:p-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-3.5">
+                    <div className="relative shrink-0">
+                      <div className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-full border-2 border-[#38bdf8] bg-[#5b8c2a] text-xl font-bold text-white">
+                        {user.photoURL ? (
+                          <img
+                            src={user.photoURL}
+                            alt={user.displayName || 'Usuario'}
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          userInitial
+                        )}
+                      </div>
+                      <span className="absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full border-2 border-[#101624] bg-[#22c55e]" />
                     </div>
-                  )}
-                  <div className="min-w-0">
-                    <div className="truncate text-sm font-semibold text-white">
-                      {user.displayName || profile?.displayName || 'Usuario'}
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="truncate text-[16px] font-bold text-white">
+                          {user.displayName || profile?.displayName || 'Usuario'}
+                        </span>
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#10b981]/45 bg-[#10b981]/12 px-2 py-0.5 text-[11px] font-semibold text-[#4ade80]">
+                          ✓ Verificado
+                        </span>
+                        {isAdmin && (
+                          <span className="inline-flex shrink-0 items-center rounded-md border border-[#f59e0b]/45 bg-[#f59e0b]/12 px-2 py-0.5 text-[11px] font-semibold text-[#fcd34d]">
+                            Admin
+                          </span>
+                        )}
+                      </div>
+                      <div className="truncate text-xs text-[#9aa3b5]">{user.email}</div>
                     </div>
-                    <div className="truncate text-xs text-[#a8a8b3]">{user.email}</div>
+                  </div>
+
+                  <div className="inline-flex shrink-0 items-center gap-2 rounded-full border border-[#10b981]/40 bg-[#0b231b] px-3.5 py-1.5">
+                    <span className="h-2 w-2 rounded-full bg-[#22c55e] shadow-[0_0_8px_#22c55e]" />
+                    <span className="font-['Inter'] text-sm font-semibold text-[#4ade80]">
+                      {isAdmin ? 'Ilimitado' : ownMsLeft > 0 ? formatRemainingCompact(ownMsLeft) : '0m'}
+                    </span>
+                    <span className="text-[10px] font-bold tracking-wider text-[#9aa3b5]">VIP</span>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => void onSignOut()}
-                  className="shrink-0 cursor-pointer rounded-md border border-[#3f3f4e] bg-[#2a2a36] px-3 py-1.5 text-xs font-semibold text-[#d7d7d9] transition-colors hover:bg-[#353542]"
-                >
-                  Salir
-                </button>
+
+                {/* Chips row */}
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <div className="inline-flex items-center gap-2 rounded-lg border border-[#d97706]/45 bg-[#231b0e] px-3 py-1.5">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-[#f59e0b]">
+                        Site UID
+                      </span>
+                      <span className="select-all font-['Inter'] text-xs font-bold tracking-wide text-white">
+                        {ownAccessCode}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyOwnCode()}
+                        aria-label="Copiar Site UID"
+                        title={copiedOwnCode ? 'Copiado' : 'Copiar Site UID'}
+                        className="cursor-pointer border-none bg-transparent p-0 text-[#cbd5e1] transition-colors hover:text-white"
+                      >
+                        {copiedOwnCode ? (
+                          <span className="text-[10px] font-semibold text-[#4ade80]">✓</span>
+                        ) : (
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-3.5 w-3.5">
+                            <rect x="9" y="9" width="13" height="13" rx="2" />
+                            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                          </svg>
+                        )}
+                      </button>
+                    </div>
+
+                    <div className="inline-flex items-center gap-1.5 rounded-lg border border-[#0284c7]/45 bg-[#0c2135] px-3 py-1.5">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-[#38bdf8]">
+                        Divisa
+                      </span>
+                      <span className="font-['Inter'] text-xs font-bold text-white">USD</span>
+                    </div>
+                  </div>
+
+                  <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#22c55e]">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4">
+                      <path d="M12 3l7 3v5c0 4.8-3 8.9-7 10-4-1.1-7-5.2-7-10V6l7-3z" strokeLinejoin="round" />
+                      <path d="M9.5 12l1.8 1.8 3.4-3.6" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                    Conexión Segura SSL
+                  </div>
+                </div>
               </div>
 
               {(authError || panelError) && (
-                <div className="rounded-md border border-[#e4372e]/40 bg-[#e4372e]/10 px-3 py-2 text-xs text-[#fca5a5]">
+                <div className="rounded-lg border border-[#e4372e]/40 bg-[#e4372e]/10 px-3 py-2 text-xs text-[#fca5a5]">
                   {authError || panelError}
                 </div>
               )}
 
-              {panelSuccess && (
-                <div className="rounded-md border border-[#10b981]/40 bg-[#10b981]/10 px-3 py-2 text-xs text-[#6ee7b7]">
+              {isAdmin && panelSuccess && (
+                <div className="rounded-lg border border-[#10b981]/40 bg-[#10b981]/10 px-3 py-2 text-xs text-[#6ee7b7]">
                   {panelSuccess}
                 </div>
               )}
 
-              {/* Own status bar (for everyone; read-only for regular users) */}
-              {!isAdmin && (
-                <div className="rounded-lg border border-[#3a3a47] bg-[#2d2d3a] p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-medium text-[#a8a8b3]">Estado de tu cuenta</span>
-                    <span className={`rounded border px-2 py-0.5 text-[11px] font-semibold ${ownStatus.tone}`}>
-                      {ownStatus.label}
+              {/* Admin Copyable VIP Activation Receipt */}
+              {isAdmin && activationReceipt && (
+                <div
+                  id="admin-vip-receipt-box"
+                  className="rounded-xl border border-[#10b981]/50 bg-[#0d1f19] p-3.5"
+                >
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-[#6ee7b7]">
+                      Mensaje de activación VIP listo para copiar
                     </span>
-                  </div>
-                  <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2">
-                    <div>
-                      <div className="text-[11px] text-[#a8a8b3]">Tiempo restante</div>
-                      <div className="mt-0.5 text-xl font-bold text-white">
-                        {ownMsLeft > 0 ? formatRemaining(ownMsLeft) : 'Sin tiempo activo'}
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <div className="text-[11px] text-[#a8a8b3]">Consultas registradas</div>
-                      <div className="mt-0.5 text-sm font-semibold text-[#d7d7d9]">
-                        {profile?.totalQueries ?? 0}
-                      </div>
-                    </div>
-                  </div>
-                  {profile && profile.expiresAtMs > 0 && (
-                    <div className="mt-2 text-[11px] text-[#a8a8b3]">
-                      Vencimiento: <span className="text-[#d7d7d9]">{formatExpiryDate(profile.expiresAtMs)}</span>
-                    </div>
-                  )}
-                  <div className="mt-3 flex items-center justify-between gap-2 rounded-md border border-[#3f3f4e] bg-[#1e1e26] px-3 py-2">
-                    <div className="min-w-0">
-                      <div className="text-[10px] uppercase tracking-wider text-[#a8a8b3]">
-                        Tu código
-                      </div>
-                      <div className="text-sm font-bold tracking-widest text-white">
-                        {ownAccessCode}
-                      </div>
-                    </div>
                     <button
                       type="button"
-                      onClick={() => void handleCopyOwnCode()}
-                      className="shrink-0 cursor-pointer rounded border border-[#3f3f4e] bg-[#2a2a38] px-2.5 py-1 text-[11px] font-semibold text-white hover:border-[#e4372e]"
+                      onClick={() => setActivationReceipt(null)}
+                      className="cursor-pointer border-none bg-transparent text-xs text-[#9aa3b5] hover:text-white"
                     >
-                      {copiedOwnCode ? 'Copiado' : 'Copiar'}
+                      Cerrar
                     </button>
                   </div>
-                  <p className="mt-3 text-[11px] text-[#9c9ca6]">
-                    Solo el dueño puede activar, desactivar o bloquear tu acceso. Puedes usar tu cuenta en cualquier dispositivo mientras no esté bloqueado.
-                  </p>
+                  <pre className="m-0 max-h-[220px] overflow-auto whitespace-pre-wrap rounded-lg border border-[#1e3a2f] bg-[#091511] p-3 font-sans text-xs leading-relaxed text-[#e2e8f0] select-text">
+                    {activationReceipt}
+                  </pre>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyReceipt()}
+                    className="mt-2.5 h-9 w-full cursor-pointer rounded-lg border-none bg-[#10b981] text-xs font-bold text-[#062116] transition-colors hover:bg-[#34d399]"
+                  >
+                    {copiedReceipt ? '✓ Mensaje copiado' : 'Copiar mensaje VIP'}
+                  </button>
                 </div>
               )}
 
-              {/* Admin tabs */}
-              {isAdmin && (
-                <div className="flex items-center gap-2 border-b border-[#3a3a47] pb-2">
+              {/* Tabs */}
+              {isAdmin ? (
+                <div className="grid grid-cols-3 gap-2 rounded-xl border border-[#1f293b] bg-[#0e1421] p-1.5">
                   <button
                     type="button"
                     onClick={() => setAdminTab('usuarios')}
-                    className={`cursor-pointer rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    className={`flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-all sm:text-sm ${
                       adminTab === 'usuarios'
-                        ? 'border-[#e4372e] bg-[#e4372e] text-white'
-                        : 'border-[#3f3f4e] bg-[#1e1e26] text-[#d7d7d9] hover:bg-[#353542]'
+                        ? 'border border-[#0ea5e9]/65 bg-[#122036] text-[#38bdf8] shadow-[0_0_16px_rgba(14,165,233,0.12)]'
+                        : 'border border-transparent bg-transparent text-[#9aa3b5] hover:text-white'
                     }`}
                   >
-                    Usuarios ({usersList.length})
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4 shrink-0">
+                      <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" strokeLinecap="round" strokeLinejoin="round" />
+                      <circle cx="9" cy="7" r="4" />
+                      <path d="M23 21v-2a4 4 0 0 0-3-3.87" strokeLinecap="round" />
+                      <path d="M16 3.13a4 4 0 0 1 0 7.75" strokeLinecap="round" />
+                    </svg>
+                    <span className="truncate">Usuarios ({usersList.length})</span>
                   </button>
                   <button
                     type="button"
-                    onClick={() => setAdminTab('mi-historial')}
-                    className={`cursor-pointer rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                      adminTab === 'mi-historial'
-                        ? 'border-[#e4372e] bg-[#e4372e] text-white'
-                        : 'border-[#3f3f4e] bg-[#1e1e26] text-[#d7d7d9] hover:bg-[#353542]'
+                    onClick={() => setAdminTab('historial')}
+                    className={`flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-all sm:text-sm ${
+                      adminTab === 'historial'
+                        ? 'border border-[#0ea5e9]/65 bg-[#122036] text-[#38bdf8] shadow-[0_0_16px_rgba(14,165,233,0.12)]'
+                        : 'border border-transparent bg-transparent text-[#9aa3b5] hover:text-white'
                     }`}
                   >
-                    Mi historial
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4 shrink-0">
+                      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                      <path d="M14 2v6h6M8 13h8M8 17h5" strokeLinecap="round" />
+                    </svg>
+                    Historial
                   </button>
                   <button
                     type="button"
-                    onClick={() =>
-                      void (adminTab === 'usuarios' ? refreshUsersList() : refreshOwnQueries())
-                    }
-                    className="ml-auto cursor-pointer rounded-md border border-[#3f3f4e] bg-[#1e1e26] px-2.5 py-1.5 text-[11px] font-medium text-[#d7d7d9] hover:bg-[#353542]"
+                    onClick={() => setAdminTab('bienestar')}
+                    className={`flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-all sm:text-sm ${
+                      adminTab === 'bienestar'
+                        ? 'border border-[#0ea5e9]/65 bg-[#122036] text-[#38bdf8] shadow-[0_0_16px_rgba(14,165,233,0.12)]'
+                        : 'border border-transparent bg-transparent text-[#9aa3b5] hover:text-white'
+                    }`}
                   >
-                    Actualizar
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4 shrink-0">
+                      <rect x="2" y="3" width="20" height="14" rx="2" />
+                      <path d="M8 21h8M12 17v4" strokeLinecap="round" />
+                    </svg>
+                    Bienestar
                   </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-2 rounded-xl border border-[#1f293b] bg-[#0e1421] p-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setUserTab('historial')}
+                    className={`flex h-10 cursor-pointer items-center justify-center gap-2 rounded-lg text-sm font-semibold transition-all ${
+                      userTab === 'historial'
+                        ? 'border border-[#0ea5e9]/65 bg-[#122036] text-[#38bdf8] shadow-[0_0_16px_rgba(14,165,233,0.12)]'
+                        : 'border border-transparent bg-transparent text-[#9aa3b5] hover:text-white'
+                    }`}
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4">
+                      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                      <path d="M14 2v6h6M8 13h8M8 17h5" strokeLinecap="round" />
+                    </svg>
+                    Historial
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setUserTab('bienestar')}
+                    className={`flex h-10 cursor-pointer items-center justify-center gap-2 rounded-lg text-sm font-semibold transition-all ${
+                      userTab === 'bienestar'
+                        ? 'border border-[#0ea5e9]/65 bg-[#122036] text-[#38bdf8] shadow-[0_0_16px_rgba(14,165,233,0.12)]'
+                        : 'border border-transparent bg-transparent text-[#9aa3b5] hover:text-white'
+                    }`}
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4">
+                      <rect x="2" y="3" width="20" height="14" rx="2" />
+                      <path d="M8 21h8M12 17v4" strokeLinecap="round" />
+                    </svg>
+                    Bienestar
+                  </button>
+                </div>
+              )}
+
+              {/* Active tab body */}
+              {((!isAdmin && userTab === 'historial') || (isAdmin && adminTab === 'historial')) && (
+                <div className="flex flex-col gap-4">
+                  {/* VIP / Admin Activation History Table */}
+                  <div className="overflow-hidden rounded-2xl border border-[#1f293b] bg-[#101624]">
+                    <div className="overflow-x-auto">
+                      <table className="w-full min-w-[610px] border-collapse text-left text-xs">
+                        <thead>
+                          <tr className="border-b border-[#1f293b] text-[10.5px] font-bold uppercase tracking-wider text-[#8e97aa]">
+                            <th className="px-4 py-3">Fecha / Hora</th>
+                            <th className="px-4 py-3">Tipo</th>
+                            <th className="px-4 py-3">Detalle de la Operación</th>
+                            <th className="px-4 py-3">Ref ID</th>
+                            <th className="px-4 py-3">Estado</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          <tr className="border-b border-[#1a2232] text-[#e2e8f0]">
+                            <td className="whitespace-nowrap px-4 py-3.5 font-['Inter'] text-[11.5px] text-[#cbd5e1]">
+                              {formatExactDateTime12h(activatedDate)}
+                            </td>
+                            <td className="px-4 py-3.5">
+                              {isAdmin ? (
+                                <span className="inline-block whitespace-nowrap rounded-md border border-[#f59e0b]/50 bg-[#451a03]/40 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-[#fcd34d]">
+                                  Admin VIP
+                                </span>
+                              ) : (
+                                <span className="inline-block whitespace-nowrap rounded-md border border-[#a855f7]/50 bg-[#581c87]/30 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-[#d8b4fe]">
+                                  VIP Premium
+                                </span>
+                              )}
+                            </td>
+                            <td className="px-4 py-3.5 text-[12px] font-semibold leading-snug text-white">
+                              {isAdmin ? (
+                                <>
+                                  Acceso Administrador Ilimitado
+                                  <div className="font-medium text-[#cbd5e1]">
+                                    (Dueño CRXZ / +593 979700321)
+                                  </div>
+                                </>
+                              ) : (
+                                <>
+                                  Activación VIP ({totalPlanDays} {totalPlanDays === 1 ? 'Día' : 'Días'})
+                                  <div className="font-medium text-[#cbd5e1]">
+                                    (Aprobada vía WhatsApp: @crxz / +593 979700321)
+                                  </div>
+                                </>
+                              )}
+                            </td>
+                            <td className="whitespace-nowrap px-4 py-3.5 font-['Inter'] text-[11.5px] font-semibold text-[#94a3b8]">
+                              {isAdmin ? '#ADMIN-CRXZ' : vipRefId}
+                            </td>
+                            <td className="whitespace-nowrap px-4 py-3.5">
+                              {isAdmin ? (
+                                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-[#4ade80]">
+                                  <span className="h-1.5 w-1.5 rounded-full bg-[#22c55e]" />
+                                  Activo
+                                </span>
+                              ) : (
+                                <span
+                                  className={`inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide ${
+                                    ownStatus.isActive ? 'text-[#c084fc]' : 'text-[#f87171]'
+                                  }`}
+                                >
+                                  <span
+                                    className={`h-1.5 w-1.5 rounded-full ${
+                                      ownStatus.isActive ? 'bg-[#c084fc]' : 'bg-[#f87171]'
+                                    }`}
+                                  />
+                                  {ownStatus.isActive ? 'VIP Activo' : 'Expirado'}
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  {/* Queries list below */}
+                  <div className="rounded-2xl border border-[#1f293b] bg-[#101624] p-4">
+                    <div className="mb-3 flex items-center justify-between gap-2">
+                      <h4 className="m-0 text-xs font-bold uppercase tracking-wider text-[#cbd5e1]">
+                        Consultas realizadas ({profile?.totalQueries ?? ownQueries.length})
+                      </h4>
+                      <button
+                        type="button"
+                        onClick={() => void refreshOwnQueries()}
+                        className="cursor-pointer rounded-md border border-[#28344a] bg-[#161f31] px-2.5 py-1 text-[11px] font-medium text-[#cbd5e1] transition-colors hover:border-[#38bdf8] hover:text-white"
+                      >
+                        Actualizar
+                      </button>
+                    </div>
+                    {ownQueriesLoading ? (
+                      <div className="py-5 text-center text-xs text-[#9aa3b5]">Cargando historial...</div>
+                    ) : ownQueries.length === 0 ? (
+                      <div className="rounded-xl border border-[#1e2738] bg-[#0c121e] py-5 text-center text-xs text-[#8e97aa]">
+                        No tienes consultas registradas todavía.
+                      </div>
+                    ) : (
+                      <div className="flex flex-col gap-1.5">
+                        {ownQueries.map((item) => (
+                          <div
+                            key={item.id}
+                            className="flex items-center justify-between gap-2 rounded-xl border border-[#1f293b] bg-[#0c121e] px-3 py-2.5 text-xs"
+                          >
+                            <div className="min-w-0">
+                              <div className="truncate font-semibold text-white">
+                                {item.nickname}{' '}
+                                <span className="font-['Inter'] font-normal text-[#94a3b8]">
+                                  ({item.playerId})
+                                </span>
+                              </div>
+                              <div className="text-[10.5px] text-[#8e97aa]">
+                                {item.server} · {formatTimestamp(item.createdAt)}
+                              </div>
+                            </div>
+                            {isAdmin && (
+                              <button
+                                type="button"
+                                onClick={() => void handleDeleteQueryItem(user.uid, item.id)}
+                                className="shrink-0 cursor-pointer rounded border border-[#28344a] bg-transparent px-2 py-1 text-[10px] text-[#fca5a5] hover:border-[#e4372e] hover:bg-[#e4372e]/20"
+                              >
+                                Eliminar
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {((!isAdmin && userTab === 'bienestar') || (isAdmin && adminTab === 'bienestar')) && (
+                /* ===== BIENESTAR TAB (SHARED USER & ADMIN) ===== */
+                <div className="flex flex-col gap-3">
+                  <div className="rounded-2xl border border-[#1f293b] bg-[#101624] p-4 sm:p-5">
+                    <div className="flex flex-col items-center gap-6 sm:flex-row sm:items-center">
+                      {/* Circular Remaining Time Gauge */}
+                      <div className="flex shrink-0 flex-col items-center gap-2.5">
+                        <div className="relative flex h-[96px] w-[96px] items-center justify-center">
+                          <svg viewBox="0 0 96 96" className="h-full w-full -rotate-90">
+                            <circle
+                              cx="48"
+                              cy="48"
+                              r={ringRadius}
+                              fill="none"
+                              stroke="#1e293b"
+                              strokeWidth="7"
+                            />
+                            <circle
+                              cx="48"
+                              cy="48"
+                              r={ringRadius}
+                              fill="none"
+                              stroke={isAdmin || ownStatus.isActive ? '#22c55e' : '#e4372e'}
+                              strokeWidth="7"
+                              strokeLinecap="round"
+                              strokeDasharray={ringCirc}
+                              strokeDashoffset={isAdmin ? 0 : ringDashOffset}
+                            />
+                          </svg>
+                          <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+                            <span className="font-['Inter'] text-[13px] font-bold leading-none text-white">
+                              {isAdmin
+                                ? 'Ilimitado'
+                                : ownMsLeft > 0
+                                  ? formatRemainingCompact(ownMsLeft)
+                                  : '0m'}
+                            </span>
+                            <span className="mt-1 text-[8.5px] font-bold uppercase tracking-wider text-[#8e97aa]">
+                              {isAdmin ? 'Admin' : 'Restante'}
+                            </span>
+                          </div>
+                        </div>
+                        <span
+                          className={`rounded-full border px-3 py-1 text-[11px] font-bold ${
+                            isAdmin || ownStatus.isActive
+                              ? 'border-[#10b981]/45 bg-[#0b231b] text-[#4ade80]'
+                              : 'border-[#e4372e]/45 bg-[#2a1418] text-[#fca5a5]'
+                          }`}
+                        >
+                          {isAdmin ? 'VIP Ilimitado' : ownStatus.isActive ? 'VIP Activo' : 'Expirado'}
+                        </span>
+                      </div>
+
+                      {/* Weekly usage bar chart */}
+                      <div className="w-full flex-1">
+                        <div className="mb-4 flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="text-sm font-bold text-white">Uso Semanal</span>
+                            <span className="rounded-md border border-[#0284c7]/45 bg-[#0c2135] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#38bdf8]">
+                              7 Días
+                            </span>
+                          </div>
+                          <div className="text-xs text-[#9aa3b5]">
+                            Hoy:{' '}
+                            <span className="font-['Inter'] font-bold text-[#38bdf8]">
+                              {todayTotalMinutes}m
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-7 items-end gap-2">
+                          {WEEK_DAY_LABELS.map((day, idx) => {
+                            const mins = idx === todayIdx ? todayTotalMinutes : weeklyMinutes[idx] || 0;
+                            const pct = mins > 0 ? Math.max(12, Math.min(100, (mins / maxWeekBar) * 100)) : 8;
+                            const isToday = idx === todayIdx;
+                            return (
+                              <div
+                                key={day}
+                                className={`flex flex-col items-center gap-2 rounded-xl py-2 ${
+                                  isToday ? 'bg-[#162033]/80 ring-1 ring-[#38bdf8]/25' : ''
+                                }`}
+                              >
+                                <div className="flex h-[74px] w-4 items-end overflow-hidden rounded-full bg-[#1a2232]">
+                                  <div
+                                    className={`w-full rounded-full transition-all ${
+                                      isToday
+                                        ? 'bg-gradient-to-t from-[#0ea5e9] to-[#38bdf8]'
+                                        : mins > 0
+                                          ? 'bg-gradient-to-t from-[#2563eb] to-[#38bdf8]'
+                                          : 'bg-[#2a3345]'
+                                    }`}
+                                    style={{ height: `${pct}%` }}
+                                    title={`${day}: ${mins} min`}
+                                  />
+                                </div>
+                                <span
+                                  className={`text-[11px] font-semibold ${
+                                    isToday ? 'text-white' : 'text-[#8e97aa]'
+                                  }`}
+                                >
+                                  {day}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Bottom telemetry strip */}
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#1f293b] bg-[#101624] px-4 py-3 text-xs">
+                    <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[#9aa3b5]">
+                      <span>
+                        Acceso:{' '}
+                        <strong className="font-['Inter'] font-semibold text-white">
+                          {formatClockHHMM(sessionStartMs)}
+                        </strong>
+                      </span>
+                      <span>
+                        Sesión:{' '}
+                        <strong className="font-['Inter'] font-semibold text-white">
+                          {formatSessionDuration(sessionElapsedMs)}
+                        </strong>
+                      </span>
+                      <span>
+                        Equipo:{' '}
+                        <strong className="font-semibold text-white">
+                          {localDeviceLabel || 'Navegador Web'}
+                        </strong>
+                      </span>
+                    </div>
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-[#10b981]/35 bg-[#0b231b] px-2.5 py-0.5 text-[11px] font-semibold text-[#4ade80]">
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#22c55e]" />
+                      SSL 256-bit
+                    </span>
+                  </div>
                 </div>
               )}
 
@@ -883,10 +1520,19 @@ export default function AccountAccessModal({
                 <div className="flex flex-col gap-3">
                   <form
                     onSubmit={(e) => void handleActivateByCode(e)}
-                    className="rounded-lg border border-[#e4372e]/35 bg-[#1b1b25] p-3.5"
+                    className="rounded-2xl border border-[#0284c7]/35 bg-[#101624] p-4"
                   >
-                    <div className="mb-2 text-xs font-bold text-white">
-                      Activar usuario por código (1 seg hasta 365 días)
+                    <div className="mb-2.5 flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-white">
+                        Activar usuario por código (1 seg hasta 365 días)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void refreshUsersList()}
+                        className="cursor-pointer rounded-md border border-[#28344a] bg-[#161f31] px-2.5 py-1 text-[11px] font-medium text-[#cbd5e1] transition-colors hover:border-[#38bdf8] hover:text-white"
+                      >
+                        Actualizar
+                      </button>
                     </div>
                     <div className="flex flex-col gap-2 sm:flex-row">
                       <input
@@ -894,7 +1540,7 @@ export default function AccountAccessModal({
                         placeholder="CRXZ-A7K29M"
                         value={codeInput}
                         onChange={(e) => setCodeInput(e.target.value.toUpperCase())}
-                        className="h-9 flex-1 rounded border border-[#3f3f4e] bg-[#353542] px-3 text-xs font-semibold uppercase tracking-wider text-white placeholder:font-normal placeholder:tracking-normal placeholder:text-[#9c9ca6] outline-none focus:border-[#e4372e]"
+                        className="h-9 flex-1 rounded-lg border border-[#28344a] bg-[#0c121e] px-3 text-xs font-semibold uppercase tracking-wider text-white placeholder:font-normal placeholder:tracking-normal placeholder:text-[#64748b] outline-none focus:border-[#38bdf8]"
                       />
                       <div className="flex gap-1.5">
                         <input
@@ -903,12 +1549,12 @@ export default function AccountAccessModal({
                           placeholder="Cant."
                           value={codeAmount}
                           onChange={(e) => setCodeAmount(e.target.value.replace(/\D/g, ''))}
-                          className="h-9 w-[66px] rounded border border-[#3f3f4e] bg-[#353542] px-2 text-center text-xs font-semibold text-white outline-none focus:border-[#e4372e]"
+                          className="h-9 w-[66px] rounded-lg border border-[#28344a] bg-[#0c121e] px-2 text-center font-['Inter'] text-xs font-semibold text-white outline-none focus:border-[#38bdf8]"
                         />
                         <select
                           value={codeUnit}
                           onChange={(e) => setCodeUnit(e.target.value as DurationUnit)}
-                          className="h-9 rounded border border-[#3f3f4e] bg-[#353542] px-2 text-xs font-medium text-white outline-none focus:border-[#e4372e]"
+                          className="h-9 rounded-lg border border-[#28344a] bg-[#0c121e] px-2 text-xs font-medium text-white outline-none focus:border-[#38bdf8]"
                         >
                           <option value="s">Segundos</option>
                           <option value="m">Minutos</option>
@@ -918,7 +1564,7 @@ export default function AccountAccessModal({
                         <button
                           type="submit"
                           disabled={activatingByCode}
-                          className="h-9 shrink-0 cursor-pointer rounded border-none bg-[#e4372e] px-3.5 text-xs font-bold text-white hover:bg-[#cf2f27] disabled:opacity-50"
+                          className="h-9 shrink-0 cursor-pointer rounded-lg border-none bg-[#e4372e] px-3.5 text-xs font-bold text-white hover:bg-[#cf2f27] disabled:opacity-50"
                         >
                           {activatingByCode ? '...' : 'Activar'}
                         </button>
@@ -927,9 +1573,9 @@ export default function AccountAccessModal({
                   </form>
 
                   {usersLoading ? (
-                    <div className="py-6 text-center text-xs text-[#a8a8b3]">Cargando usuarios...</div>
+                    <div className="py-6 text-center text-xs text-[#9aa3b5]">Cargando usuarios...</div>
                   ) : usersList.length === 0 ? (
-                    <div className="rounded-lg border border-[#3a3a47] bg-[#1e1e26] py-6 text-center text-xs text-[#a8a8b3]">
+                    <div className="rounded-2xl border border-[#1f293b] bg-[#101624] py-6 text-center text-xs text-[#9aa3b5]">
                       Aún no hay usuarios registrados.
                     </div>
                   ) : (
@@ -949,7 +1595,7 @@ export default function AccountAccessModal({
                       return (
                         <div
                           key={u.uid}
-                          className="rounded-lg border border-[#3a3a47] bg-[#1e1e26] p-3.5"
+                          className="rounded-2xl border border-[#1f293b] bg-[#101624] p-4"
                         >
                           <div className="flex flex-wrap items-start justify-between gap-2">
                             <div className="min-w-0">
@@ -963,8 +1609,8 @@ export default function AccountAccessModal({
                                   </span>
                                 )}
                               </div>
-                              <div className="truncate text-xs text-[#a8a8b3]">{u.email}</div>
-                              <div className="mt-1 inline-block rounded border border-[#3f3f4e] bg-[#252531] px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-[#d7d7d9]">
+                              <div className="truncate text-xs text-[#9aa3b5]">{u.email}</div>
+                              <div className="mt-1 inline-block rounded border border-[#28344a] bg-[#0c121e] px-1.5 py-0.5 font-['Inter'] text-[10px] font-bold tracking-wider text-[#cbd5e1]">
                                 {uCode}
                               </div>
                             </div>
@@ -975,10 +1621,10 @@ export default function AccountAccessModal({
                             </span>
                           </div>
 
-                          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#b8b8c2]">
+                          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#9aa3b5]">
                             <span>
                               Tiempo:{' '}
-                              <strong className="text-white">
+                              <strong className="font-['Inter'] text-white">
                                 {uIsAdmin
                                   ? 'Ilimitado'
                                   : uMsLeft > 0
@@ -988,12 +1634,12 @@ export default function AccountAccessModal({
                             </span>
                             <span>
                               Consultas:{' '}
-                              <strong className="text-white">{u.totalQueries ?? 0}</strong>
+                              <strong className="font-['Inter'] text-white">{u.totalQueries ?? 0}</strong>
                             </span>
                           </div>
 
                           {!uIsAdmin && (
-                            <div className="mt-3 flex flex-col gap-2 border-t border-[#323240] pt-3">
+                            <div className="mt-3 flex flex-col gap-2 border-t border-[#1f293b] pt-3">
                               <div className="flex flex-wrap gap-1.5">
                                 {[
                                   { label: '+1m', ms: 60 * 1000 },
@@ -1008,7 +1654,7 @@ export default function AccountAccessModal({
                                     type="button"
                                     disabled={isBusy}
                                     onClick={() => void handleAddDuration(u, preset.ms, preset.label)}
-                                    className="cursor-pointer rounded border border-[#3f3f4e] bg-[#2a2a38] px-2 py-1 text-[11px] font-semibold text-white transition-colors hover:border-[#e4372e] hover:bg-[#353546] disabled:opacity-50"
+                                    className="cursor-pointer rounded-md border border-[#28344a] bg-[#161f31] px-2.5 py-1 font-['Inter'] text-[11px] font-semibold text-white transition-colors hover:border-[#38bdf8] hover:bg-[#1e293b] disabled:opacity-50"
                                   >
                                     {preset.label}
                                   </button>
@@ -1026,7 +1672,7 @@ export default function AccountAccessModal({
                                       [u.uid]: e.target.value.replace(/\D/g, ''),
                                     }))
                                   }
-                                  className="h-8 min-w-[72px] flex-1 rounded border border-[#3f3f4e] bg-[#353542] px-2.5 text-xs text-white placeholder:text-[#9c9ca6] outline-none focus:border-[#e4372e]"
+                                  className="h-8 min-w-[72px] flex-1 rounded-md border border-[#28344a] bg-[#0c121e] px-2.5 font-['Inter'] text-xs text-white placeholder:text-[#64748b] outline-none focus:border-[#38bdf8]"
                                 />
                                 <select
                                   value={uUnit}
@@ -1036,7 +1682,7 @@ export default function AccountAccessModal({
                                       [u.uid]: e.target.value as DurationUnit,
                                     }))
                                   }
-                                  className="h-8 rounded border border-[#3f3f4e] bg-[#353542] px-2 text-xs text-white outline-none focus:border-[#e4372e]"
+                                  className="h-8 rounded-md border border-[#28344a] bg-[#0c121e] px-2 text-xs text-white outline-none focus:border-[#38bdf8]"
                                 >
                                   <option value="s">Segundos</option>
                                   <option value="m">Minutos</option>
@@ -1047,7 +1693,7 @@ export default function AccountAccessModal({
                                   type="button"
                                   disabled={isBusy}
                                   onClick={() => void handleAddCustomDuration(u)}
-                                  className="h-8 shrink-0 cursor-pointer rounded border-none bg-[#e4372e] px-3 text-xs font-semibold text-white hover:bg-[#cf2f27] disabled:opacity-50"
+                                  className="h-8 shrink-0 cursor-pointer rounded-md border-none bg-[#e4372e] px-3 text-xs font-semibold text-white hover:bg-[#cf2f27] disabled:opacity-50"
                                 >
                                   Añadir
                                 </button>
@@ -1057,7 +1703,7 @@ export default function AccountAccessModal({
                                   type="button"
                                   disabled={isBusy}
                                   onClick={() => void handleDeactivateUser(u)}
-                                  className="cursor-pointer rounded border border-[#3f3f4e] bg-[#2a2a38] px-2.5 py-1 text-[11px] font-semibold text-[#d7d7d9] transition-colors hover:border-[#e4372e] hover:text-white disabled:opacity-50"
+                                  className="cursor-pointer rounded-md border border-[#28344a] bg-[#161f31] px-2.5 py-1 text-[11px] font-semibold text-[#cbd5e1] transition-colors hover:border-[#e4372e] hover:text-white disabled:opacity-50"
                                 >
                                   Quitar tiempo
                                 </button>
@@ -1065,7 +1711,7 @@ export default function AccountAccessModal({
                                   type="button"
                                   disabled={isBusy}
                                   onClick={() => void handleToggleBlockAccount(u)}
-                                  className={`cursor-pointer rounded border px-2.5 py-1 text-[11px] font-semibold transition-colors disabled:opacity-50 ${
+                                  className={`cursor-pointer rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors disabled:opacity-50 ${
                                     u.blocked
                                       ? 'border-[#10b981]/50 bg-[#10b981]/15 text-[#6ee7b7] hover:bg-[#10b981] hover:text-white'
                                       : 'border-[#e4372e]/50 bg-[#e4372e]/15 text-[#fca5a5] hover:bg-[#e4372e] hover:text-white'
@@ -1077,18 +1723,18 @@ export default function AccountAccessModal({
                             </div>
                           )}
 
-                          {/* Dispositivos registrados (permitidos salvo bloqueo) */}
+                          {/* Dispositivos registrados */}
                           {!uIsAdmin && (
-                            <div className="mt-2.5 border-t border-[#323240] pt-2.5">
+                            <div className="mt-2.5 border-t border-[#1f293b] pt-2.5">
                               <button
                                 type="button"
                                 onClick={() => void handleToggleUserDevices(u.uid)}
-                                className="flex w-full cursor-pointer items-center justify-between border-none bg-transparent p-0 text-xs font-semibold text-[#d7d7d9] hover:text-white"
+                                className="flex w-full cursor-pointer items-center justify-between border-none bg-transparent p-0 text-xs font-semibold text-[#cbd5e1] hover:text-white"
                               >
                                 <span>
                                   {isDevicesExpanded ? 'Ocultar dispositivos' : 'Ver dispositivos'}
                                 </span>
-                                <span className="text-[10px] text-[#a8a8b3]">
+                                <span className="text-[10px] text-[#8e97aa]">
                                   {isDevicesExpanded ? '▲' : '▼'}
                                 </span>
                               </button>
@@ -1096,25 +1742,25 @@ export default function AccountAccessModal({
                               {isDevicesExpanded && (
                                 <div className="mt-2.5 flex flex-col gap-1.5">
                                   {userDevicesLoadingUid === u.uid ? (
-                                    <div className="py-2 text-xs text-[#a8a8b3]">
+                                    <div className="py-2 text-xs text-[#9aa3b5]">
                                       Cargando dispositivos...
                                     </div>
                                   ) : uDevices.length === 0 ? (
-                                    <div className="py-2 text-xs text-[#9c9ca6]">
+                                    <div className="py-2 text-xs text-[#8e97aa]">
                                       Aún no hay dispositivos registrados.
                                     </div>
                                   ) : (
                                     uDevices.map((dev) => (
                                       <div
                                         key={dev.deviceId}
-                                        className="flex flex-col gap-2 rounded border border-[#323240] bg-[#252531] px-2.5 py-2 text-xs"
+                                        className="flex flex-col gap-2 rounded-lg border border-[#1f293b] bg-[#0c121e] px-2.5 py-2 text-xs"
                                       >
                                         <div className="flex items-start justify-between gap-2">
                                           <div className="min-w-0">
                                             <div className="truncate font-semibold text-white">
                                               {dev.label}
                                             </div>
-                                            <div className="text-[10px] text-[#9c9ca6]">
+                                            <div className="text-[10px] text-[#8e97aa]">
                                               {dev.screen} · {dev.timezone} · {formatTimestamp(dev.lastSeenAt)}
                                             </div>
                                           </div>
@@ -1145,7 +1791,7 @@ export default function AccountAccessModal({
                                             type="button"
                                             disabled={isBusy}
                                             onClick={() => void handleDeleteDevice(u.uid, dev.deviceId)}
-                                            className="cursor-pointer rounded border border-[#3f3f4e] bg-transparent px-2 py-0.5 text-[10px] text-[#a8a8b3] hover:border-[#e4372e] hover:text-[#fca5a5] disabled:opacity-50"
+                                            className="cursor-pointer rounded border border-[#28344a] bg-transparent px-2 py-0.5 text-[10px] text-[#9aa3b5] hover:border-[#e4372e] hover:text-[#fca5a5] disabled:opacity-50"
                                           >
                                             Eliminar
                                           </button>
@@ -1159,14 +1805,14 @@ export default function AccountAccessModal({
                           )}
 
                           {/* Historial de consultas */}
-                          <div className="mt-2.5 border-t border-[#323240] pt-2.5">
+                          <div className="mt-2.5 border-t border-[#1f293b] pt-2.5">
                             <button
                               type="button"
                               onClick={() => void handleToggleUserHistory(u.uid)}
-                              className="flex w-full cursor-pointer items-center justify-between border-none bg-transparent p-0 text-xs font-semibold text-[#d7d7d9] hover:text-white"
+                              className="flex w-full cursor-pointer items-center justify-between border-none bg-transparent p-0 text-xs font-semibold text-[#cbd5e1] hover:text-white"
                             >
                               <span>{isExpanded ? 'Ocultar historial' : 'Ver historial de consultas'}</span>
-                              <span className="text-[10px] text-[#a8a8b3]">
+                              <span className="text-[10px] text-[#8e97aa]">
                                 {isExpanded ? '▲' : '▼'}
                               </span>
                             </button>
@@ -1174,25 +1820,25 @@ export default function AccountAccessModal({
                             {isExpanded && (
                               <div className="mt-2.5 flex flex-col gap-1.5">
                                 {userQueriesLoadingUid === u.uid ? (
-                                  <div className="py-2 text-xs text-[#a8a8b3]">Cargando historial...</div>
+                                  <div className="py-2 text-xs text-[#9aa3b5]">Cargando historial...</div>
                                 ) : uQueries.length === 0 ? (
-                                  <div className="py-2 text-xs text-[#9c9ca6]">
+                                  <div className="py-2 text-xs text-[#8e97aa]">
                                     Sin consultas registradas.
                                   </div>
                                 ) : (
                                   uQueries.map((item) => (
                                     <div
                                       key={item.id}
-                                      className="flex items-center justify-between gap-2 rounded border border-[#323240] bg-[#252531] px-2.5 py-2 text-xs"
+                                      className="flex items-center justify-between gap-2 rounded-lg border border-[#1f293b] bg-[#0c121e] px-2.5 py-2 text-xs"
                                     >
                                       <div className="min-w-0">
                                         <div className="truncate font-semibold text-white">
                                           {item.nickname}{' '}
-                                          <span className="font-normal text-[#a8a8b3]">
+                                          <span className="font-['Inter'] font-normal text-[#94a3b8]">
                                             ({item.playerId})
                                           </span>
                                         </div>
-                                        <div className="text-[10px] text-[#9c9ca6]">
+                                        <div className="text-[10px] text-[#8e97aa]">
                                           {item.server} · {formatTimestamp(item.createdAt)}
                                         </div>
                                       </div>
@@ -1200,7 +1846,7 @@ export default function AccountAccessModal({
                                         type="button"
                                         onClick={() => void handleDeleteQueryItem(u.uid, item.id)}
                                         title="Eliminar consulta"
-                                        className="shrink-0 cursor-pointer rounded border border-[#3f3f4e] bg-transparent px-2 py-1 text-[10px] text-[#fca5a5] hover:border-[#e4372e] hover:bg-[#e4372e]/20"
+                                        className="shrink-0 cursor-pointer rounded border border-[#28344a] bg-transparent px-2 py-1 text-[10px] text-[#fca5a5] hover:border-[#e4372e] hover:bg-[#e4372e]/20"
                                       >
                                         Eliminar
                                       </button>
@@ -1217,60 +1863,19 @@ export default function AccountAccessModal({
                 </div>
               )}
 
-              {/* Own history (regular user always, admin when on mi-historial tab) */}
-              {(!isAdmin || adminTab === 'mi-historial') && (
-                <div className="flex flex-col gap-2">
-                  <div className="flex items-center justify-between">
-                    <h4 className="text-xs font-semibold text-[#d7d7d9]">
-                      Historial de consultas ({ownQueries.length})
-                    </h4>
-                    {!isAdmin && (
-                      <button
-                        type="button"
-                        onClick={() => void refreshOwnQueries()}
-                        className="cursor-pointer rounded border border-[#3f3f4e] bg-[#1e1e26] px-2 py-1 text-[11px] text-[#d7d7d9] hover:bg-[#353542]"
-                      >
-                        Actualizar
-                      </button>
-                    )}
-                  </div>
-                  {ownQueriesLoading ? (
-                    <div className="py-5 text-center text-xs text-[#a8a8b3]">Cargando historial...</div>
-                  ) : ownQueries.length === 0 ? (
-                    <div className="rounded-lg border border-[#3a3a47] bg-[#1e1e26] py-5 text-center text-xs text-[#9c9ca6]">
-                      No tienes consultas registradas todavía.
-                    </div>
-                  ) : (
-                    <div className="flex flex-col gap-1.5">
-                      {ownQueries.map((item) => (
-                        <div
-                          key={item.id}
-                          className="flex items-center justify-between gap-2 rounded-lg border border-[#3a3a47] bg-[#1e1e26] px-3 py-2 text-xs"
-                        >
-                          <div className="min-w-0">
-                            <div className="truncate font-semibold text-white">
-                              {item.nickname}{' '}
-                              <span className="font-normal text-[#a8a8b3]">({item.playerId})</span>
-                            </div>
-                            <div className="text-[10px] text-[#9c9ca6]">
-                              {item.server} · {formatTimestamp(item.createdAt)}
-                            </div>
-                          </div>
-                          {isAdmin && (
-                            <button
-                              type="button"
-                              onClick={() => void handleDeleteQueryItem(user.uid, item.id)}
-                              className="shrink-0 cursor-pointer rounded border border-[#3f3f4e] bg-transparent px-2 py-1 text-[10px] text-[#fca5a5] hover:border-[#e4372e] hover:bg-[#e4372e]/20"
-                            >
-                              Eliminar
-                            </button>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
+              {/* Sign out button */}
+              <button
+                type="button"
+                onClick={() => void onSignOut()}
+                className="mt-1 flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#7f1d1d]/80 bg-[#2a1216] text-sm font-bold text-[#fca5a5] transition-colors hover:border-[#e4372e] hover:bg-[#3b151b] hover:text-white"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" className="h-4 w-4">
+                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" strokeLinecap="round" strokeLinejoin="round" />
+                  <polyline points="16 17 21 12 16 7" strokeLinecap="round" strokeLinejoin="round" />
+                  <line x1="21" y1="12" x2="9" y2="12" strokeLinecap="round" />
+                </svg>
+                Cerrar Sesión
+              </button>
             </div>
           )}
         </div>
