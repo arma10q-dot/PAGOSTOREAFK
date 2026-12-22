@@ -248,6 +248,23 @@ const BANNER_SLIDES = [
   },
 ];
 
+const BANNER_SLIDES_EN = [
+  {
+    id: 'en-banner-0',
+    src: 'https://contentgarena-a.akamaihd.net/GOP/newshop_banners/02-06-25-690x300FFEN.jpg?v=1768426077',
+    alt: 'Free Fire Official Topup Banner',
+    href: undefined,
+    external: false,
+  },
+  {
+    id: 'en-banner-1',
+    src: 'https://contentgarena-a.akamaihd.net/GOP/newshop_banners/3B8DFDB97FA0A4D3.jpg?v=1768580509',
+    alt: 'Free Fire Bonus Diamonds Banner',
+    href: undefined,
+    external: false,
+  },
+];
+
 interface RecentPlayer {
   id: string;
   nickname: string;
@@ -676,11 +693,12 @@ export default function App() {
   };
 
   useEffect(() => {
+    const slidesCount = selectedLang === 'EN' ? BANNER_SLIDES_EN.length : BANNER_SLIDES.length;
     const timer = setInterval(() => {
-      setActiveBannerIdx((prev) => (prev + 1) % BANNER_SLIDES.length);
+      setActiveBannerIdx((prev) => (prev + 1) % slidesCount);
     }, 5000);
     return () => clearInterval(timer);
-  }, []);
+  }, [selectedLang]);
 
   useEffect(() => {
     const clearHoldTimer = () => {
@@ -1080,13 +1098,28 @@ export default function App() {
             <button
               type="button"
               onClick={() => setShowRegionModal(true)}
-              className="flex cursor-pointer items-center gap-1.5 rounded-full border border-[#3a3a45] bg-[#1e1e26] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:border-[#555562] sm:gap-2 sm:px-3.5 sm:text-[13px]"
+              className="flex h-[32px] cursor-pointer items-center gap-1.5 rounded-[6px] border border-[#4a4a57] bg-[#32323d] px-2.5 text-[12px] font-medium text-[#e4e4e7] transition-colors hover:border-[#626273] hover:bg-[#3a3a47] sm:gap-2 sm:px-3 sm:text-[13px]"
             >
               <RegionFlag regionId={selectedRegion.id} className="h-3.5 w-4 shrink-0" />
               <span className="max-w-[95px] truncate sm:max-w-none">{displayRegionName}</span>
-              <span className="text-[#4a4a55]">|</span>
+              <span className="h-3.5 w-px shrink-0 bg-[#565664]" aria-hidden="true" />
               <span>{selectedLang}</span>
-              <span className="text-[10px] text-[#b0b0b8]">▾</span>
+              <svg
+                width="1em"
+                height="1em"
+                viewBox="0 0 12 12"
+                fill="none"
+                xmlns="http://www.w3.org/2000/svg"
+                className="shrink-0 text-xs text-icon"
+              >
+                <g>
+                  <path
+                    id="Vector 490"
+                    d="M8.86496 3H3.13504C2.2872 3 1.82405 3.98886 2.36682 4.64018L5.23178 8.07813C5.63157 8.55789 6.36843 8.55789 6.76822 8.07814L9.63318 4.64018C10.176 3.98886 9.7128 3 8.86496 3Z"
+                    fill="currentColor"
+                  />
+                </g>
+              </svg>
             </button>
 
             <button
@@ -1117,12 +1150,14 @@ export default function App() {
       {screen === 'main' && (
         <div className="container" id="main-content">
           {(() => {
-            const totalSlides = BANNER_SLIDES.length;
-            const prevIdx = (activeBannerIdx - 1 + totalSlides) % totalSlides;
-            const nextIdx = (activeBannerIdx + 1) % totalSlides;
-            const prevSlide = BANNER_SLIDES[prevIdx];
-            const activeSlide = BANNER_SLIDES[activeBannerIdx];
-            const nextSlide = BANNER_SLIDES[nextIdx];
+            const slides = isEN ? BANNER_SLIDES_EN : BANNER_SLIDES;
+            const totalSlides = slides.length;
+            const safeActiveIdx = activeBannerIdx % totalSlides;
+            const prevIdx = (safeActiveIdx - 1 + totalSlides) % totalSlides;
+            const nextIdx = (safeActiveIdx + 1) % totalSlides;
+            const prevSlide = slides[prevIdx];
+            const activeSlide = slides[safeActiveIdx];
+            const nextSlide = slides[nextIdx];
 
             return (
               <div className="w-full overflow-hidden bg-[#1b1b25] md:py-4">
@@ -1165,14 +1200,14 @@ export default function App() {
                     )}
 
                     <div className="absolute bottom-2.5 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2">
-                      {BANNER_SLIDES.map((s, idx) => (
+                      {slides.map((s, idx) => (
                         <button
                           key={s.id}
                           type="button"
                           onClick={() => setActiveBannerIdx(idx)}
                           aria-label={`Banner ${idx + 1}`}
                           className={`h-2 w-2 cursor-pointer rounded-full border-0 transition-all ${
-                            idx === activeBannerIdx ? 'bg-[#e53e3e] scale-110' : 'bg-white/45 hover:bg-white/75'
+                            idx === safeActiveIdx ? 'bg-[#e53e3e] scale-110' : 'bg-white/45 hover:bg-white/75'
                           }`}
                         />
                       ))}

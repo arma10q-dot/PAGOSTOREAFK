@@ -545,3 +545,18 @@ input, .textos-verificado, #pantalla-exito, .id-verificado, .texto-verificado-pr
   -ms-user-select: text !important;
   user-select: text !important;
 }
+
+@keyframes parpadeo-verde-1s {
+  0%, 100% {
+    opacity: 1;
+    box-shadow: 0 0 8px #22c55e;
+  }
+  50% {
+    opacity: 0.15;
+    box-shadow: 0 0 0 transparent;
+  }
+}
+
+.dot-parpadeo-1s {
+  animation: parpadeo-verde-1s 1s ease-in-out infinite;
+}

@@ -1058,7 +1058,7 @@ export default function AccountAccessModal({
                   </div>
 
                   <div className="inline-flex shrink-0 items-center gap-2 rounded-full border border-[#10b981]/40 bg-[#0b231b] px-3.5 py-1.5">
-                    <span className="h-2 w-2 rounded-full bg-[#22c55e] shadow-[0_0_8px_#22c55e]" />
+                    <span className="dot-parpadeo-1s h-2 w-2 rounded-full bg-[#22c55e] shadow-[0_0_8px_#22c55e]" />
                     <span className="font-['Inter'] text-sm font-semibold text-[#4ade80]">
                       {isAdmin ? 'Ilimitado' : ownMsLeft > 0 ? formatRemainingCompact(ownMsLeft) : '0m'}
                     </span>
