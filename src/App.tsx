@@ -19,6 +19,7 @@ import {
 } from 'firebase/firestore';
 import RegionModal, { REGIONS, RegionFlag, RegionItem } from './components/RegionModal';
 import BannerCarousel from './components/BannerCarousel';
+import PlayerHistoryDropdown from './components/PlayerHistoryDropdown';
 import AccountAccessModal, { type DeviceRecord, type UserProfile } from './components/AccountAccessModal';
 import AccessGate, { type AccessBlockReason } from './components/AccessGate';
 import DevToolsGuard from './components/DevToolsGuard';
@@ -746,14 +747,16 @@ export default function App() {
       if (
         historyOpen &&
         historyContainerRef.current &&
-        !historyContainerRef.current.contains(target)
+        !historyContainerRef.current.contains(target) &&
+        !(target instanceof Element && target.closest('[data-history-sheet]'))
       ) {
         setHistoryOpen(false);
       }
       if (
         modalHistoryOpen &&
         modalHistoryRef.current &&
-        !modalHistoryRef.current.contains(target)
+        !modalHistoryRef.current.contains(target) &&
+        !(target instanceof Element && target.closest('[data-history-sheet]'))
       ) {
         setModalHistoryOpen(false);
       }
@@ -1376,85 +1379,24 @@ export default function App() {
                                 </svg>
                               </button>
 
-                              {historyOpen && (
-                                <div
-                                  id="historial-ids-dropdown"
-                                  className="absolute left-0 right-0 top-full z-30 mt-2 overflow-hidden rounded-lg border border-[#3a3a45]/80 bg-[#25252f] shadow-2xl"
-                                >
-                                  {recentPlayers.length === 0 ? (
-                                    <div className="px-4 py-4 text-center text-xs text-text-secondary">
-                                      {isEN ? 'No recent lookups yet.' : 'No hay consultas recientes todavía.'}
-                                    </div>
-                                  ) : (
-                                    <div className="divide-y divide-[#333340]/70 py-1">
-                                      {recentPlayers.slice(0, 3).map((item) => (
-                                        <div
-                                          key={item.id}
-                                          role="button"
-                                          tabIndex={0}
-                                          onClick={() => handleSelectHistoryPlayer(item)}
-                                          onKeyDown={(e) => {
-                                            if (e.key === 'Enter' || e.key === ' ') {
-                                              e.preventDefault();
-                                              handleSelectHistoryPlayer(item);
-                                            }
-                                          }}
-                                          className="flex cursor-pointer items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-white/5"
-                                        >
-                                          <div className="flex min-w-0 items-center gap-3.5">
-                                            <img
-                                              src={ICONO_FF}
-                                              alt="Free Fire"
-                                              className="h-11 w-11 shrink-0 rounded-full object-cover"
-                                            />
-                                            <div className="min-w-0 text-left">
-                                              <div className="text-[14px] font-semibold leading-snug text-white">
-                                                {isEN ? 'Username:' : 'Nombre de usuario:'}
-                                              </div>
-                                              <div className="truncate text-[14px] font-semibold leading-snug text-white">
-                                                {item.nickname}
-                                              </div>
-                                              <div className="mt-0.5 text-xs text-[#b0b0b8]">
-                                                {isEN ? 'Player ID:' : 'ID de jugador:'} {item.id}
-                                              </div>
-                                            </div>
-                                          </div>
-                                          <button
-                                            type="button"
-                                            aria-label={`Eliminar ${item.id}`}
-                                            onClick={(e) => {
-                                              e.stopPropagation();
-                                              handleDeleteHistoryItem(item.id);
-                                            }}
-                                            className="shrink-0 cursor-pointer rounded p-1.5 text-[#8e8e9c] transition-colors hover:text-[#e53e3e]"
-                                          >
-                                            <svg
-                                              width="18"
-                                              height="18"
-                                              viewBox="0 0 24 24"
-                                              fill="none"
-                                              stroke="currentColor"
-                                              strokeWidth="1.8"
-                                              strokeLinecap="round"
-                                              strokeLinejoin="round"
-                                            >
-                                              <polyline points="3 6 5 6 21 6" />
-                                              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-                                              <path d="M10 11v6" />
-                                              <path d="M14 11v6" />
-                                              <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
-                                            </svg>
-                                          </button>
-                                        </div>
-                                      ))}
-                                    </div>
-                                  )}
-                                </div>
-                              )}
+                              <PlayerHistoryDropdown
+                                open={historyOpen}
+                                isEN={isEN}
+                                iconSrc={ICONO_FF}
+                                items={recentPlayers}
+                                onSelect={handleSelectHistoryPlayer}
+                                onDelete={handleDeleteHistoryItem}
+                                onClose={() => setHistoryOpen(false)}
+                                dropdownId="historial-ids-dropdown"
+                              />
                             </div>
                             <button
                               id="btn-verificar"
-                              className="shrink-0 cursor-pointer rounded-r-md border-none bg-primary-red px-5 py-[15px] text-sm/none font-semibold text-white shadow-none outline-none transition-colors hover:bg-primary-red-hover disabled:cursor-wait disabled:bg-[#52525e] disabled:text-[#a8a8b3] disabled:hover:bg-[#52525e]"
+                              className={`shrink-0 rounded-r-md border-none px-5 py-[15px] text-sm/none font-semibold shadow-none outline-none transition-colors ${
+                                isVerifying
+                                  ? 'cursor-wait bg-[#414149] text-[#9c9ca6]'
+                                  : 'cursor-pointer bg-primary-red text-white hover:bg-primary-red-hover'
+                              }`}
                               type="button"
                               disabled={isVerifying}
                               onClick={handleVerifyId}
@@ -2623,49 +2565,15 @@ export default function App() {
                     </svg>
                   </button>
 
-                  {modalHistoryOpen && (
-                    <div className="absolute left-0 right-0 top-full z-30 mt-2 overflow-hidden rounded-lg border border-[#3a3a45]/80 bg-[#1f1f28] shadow-2xl">
-                      {recentPlayers.length === 0 ? (
-                        <div className="px-4 py-3 text-center text-xs text-text-secondary">
-                          {isEN ? 'No recent lookups yet.' : 'No hay consultas recientes todavía.'}
-                        </div>
-                      ) : (
-                        <div className="divide-y divide-[#333340]/70 py-1">
-                          {recentPlayers.slice(0, 3).map((item) => (
-                            <div
-                              key={item.id}
-                              role="button"
-                              tabIndex={0}
-                              onClick={() => handleSelectHistoryPlayer(item)}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter' || e.key === ' ') {
-                                  e.preventDefault();
-                                  handleSelectHistoryPlayer(item);
-                                }
-                              }}
-                              className="flex cursor-pointer items-center justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-white/5"
-                            >
-                              <div className="flex min-w-0 items-center gap-3">
-                                <img
-                                  src={ICONO_FF}
-                                  alt="Free Fire"
-                                  className="h-9 w-9 shrink-0 rounded-full object-cover"
-                                />
-                                <div className="min-w-0 text-left">
-                                  <div className="truncate text-[13px] font-semibold text-white">
-                                    {item.nickname}
-                                  </div>
-                                  <div className="text-[11px] text-[#b0b0b8]">
-                                    ID: {item.id}
-                                  </div>
-                                </div>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  )}
+                  <PlayerHistoryDropdown
+                    open={modalHistoryOpen}
+                    isEN={isEN}
+                    iconSrc={ICONO_FF}
+                    items={recentPlayers}
+                    onSelect={handleSelectHistoryPlayer}
+                    onDelete={handleDeleteHistoryItem}
+                    onClose={() => setModalHistoryOpen(false)}
+                  />
                 </div>
 
                 {estadoMsg && (
@@ -2677,7 +2585,11 @@ export default function App() {
                 <button
                   type="submit"
                   disabled={isVerifying}
-                  className="mt-4 h-[46px] w-full cursor-pointer rounded-md border-none bg-[#e4372e] text-[15px] font-bold text-white transition-colors hover:bg-[#cf2f27] disabled:cursor-wait disabled:bg-[#52525e] disabled:text-[#a8a8b3] disabled:hover:bg-[#52525e]"
+                  className={`mt-4 h-[46px] w-full rounded-md border-none text-[15px] font-bold transition-colors ${
+                    isVerifying
+                      ? 'cursor-wait bg-[#414149] text-[#9c9ca6]'
+                      : 'cursor-pointer bg-[#e4372e] text-white hover:bg-[#cf2f27]'
+                  }`}
                 >
                   {isEN ? 'Login' : 'Iniciar Sesión'}
                 </button>
