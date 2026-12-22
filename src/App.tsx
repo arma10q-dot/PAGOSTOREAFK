@@ -320,6 +320,7 @@ export default function App() {
   );
   const [selectedLang, setSelectedLang] = useState<'ES' | 'EN'>('ES');
   const [showRegionModal, setShowRegionModal] = useState(false);
+  const regionButtonRef = useRef<HTMLButtonElement | null>(null);
   const [showTermsPage, setShowTermsPage] = useState(false);
   const [offerInfoModal, setOfferInfoModal] = useState<PackageItem | null>(null);
 
@@ -1090,8 +1091,9 @@ export default function App() {
 
           <div className="flex shrink-0 items-center gap-2.5">
             <button
+              ref={regionButtonRef}
               type="button"
-              onClick={() => setShowRegionModal(true)}
+              onClick={() => setShowRegionModal((prev) => !prev)}
               className="flex h-[32px] cursor-pointer items-center gap-1.5 rounded-[6px] border border-[#4a4a57] bg-[#32323d] px-2.5 text-[12px] font-medium text-[#e4e4e7] transition-colors hover:border-[#626273] hover:bg-[#3a3a47] sm:gap-2 sm:px-3 sm:text-[13px]"
             >
               <RegionFlag regionId={selectedRegion.id} className="h-3.5 w-4 shrink-0" />
@@ -2733,6 +2735,7 @@ export default function App() {
       )}
       <RegionModal
         open={showRegionModal}
+        anchorRef={regionButtonRef}
         currentRegion={selectedRegion}
         currentLang={selectedLang}
         onClose={() => setShowRegionModal(false)}

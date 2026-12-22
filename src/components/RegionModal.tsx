@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useState } from 'react';
 
 export interface RegionItem {
   id: string;
@@ -192,6 +192,7 @@ export function RegionFlag({ regionId, className = 'w-5 h-3.5 shrink-0' }: { reg
 
 interface RegionModalProps {
   open: boolean;
+  anchorRef?: React.RefObject<HTMLButtonElement | null>;
   currentRegion: RegionItem;
   currentLang: 'ES' | 'EN';
   onClose: () => void;
@@ -200,6 +201,7 @@ interface RegionModalProps {
 
 export default function RegionModal({
   open,
+  anchorRef,
   currentRegion,
   currentLang,
   onClose,
@@ -207,6 +209,7 @@ export default function RegionModal({
 }: RegionModalProps) {
   const [draftRegion, setDraftRegion] = useState<RegionItem>(currentRegion);
   const [draftLang, setDraftLang] = useState<'ES' | 'EN'>(currentLang);
+  const [desktopPos, setDesktopPos] = useState<{ top: number; right: number } | null>(null);
 
   useEffect(() => {
     if (open) {
@@ -215,21 +218,84 @@ export default function RegionModal({
     }
   }, [open, currentRegion, currentLang]);
 
+  useLayoutEffect(() => {
+    if (!open) {
+      setDesktopPos(null);
+      return;
+    }
+
+    const updatePosition = () => {
+      if (window.innerWidth < 640 || !anchorRef?.current) {
+        setDesktopPos(null);
+        return;
+      }
+      const rect = anchorRef.current.getBoundingClientRect();
+      setDesktopPos({
+        top: Math.round(rect.bottom + 8),
+        right: Math.max(12, Math.round(window.innerWidth - rect.right)),
+      });
+    };
+
+    updatePosition();
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
+  }, [open, anchorRef]);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const isEN = draftLang === 'EN';
 
   return (
     <div
-      className="fixed inset-0 z-[100002] flex items-start justify-center bg-black/60 px-3 pt-16 sm:justify-end sm:pr-6"
+      className="fixed inset-0 z-[100002] flex items-end justify-center bg-black/60 sm:block sm:bg-transparent"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="flex w-full max-w-[360px] flex-col overflow-hidden rounded-xl border border-[#2a2a33] bg-[#1e1e26] shadow-2xl">
-        <div className="max-h-[68vh] overflow-y-auto p-5 pb-3">
+      <div
+        style={
+          desktopPos
+            ? {
+                position: 'fixed',
+                top: `${desktopPos.top}px`,
+                right: `${desktopPos.right}px`,
+              }
+            : undefined
+        }
+        className="flex w-full max-w-none flex-col overflow-hidden rounded-t-2xl border-t border-[#3a3a47] bg-[#272731] shadow-2xl sm:fixed sm:right-14 sm:top-14 sm:w-[360px] sm:max-w-[calc(100vw-24px)] sm:rounded-xl sm:border"
+      >
+        <div className="relative flex shrink-0 items-center justify-center border-b border-[#353542] px-4 py-3.5 sm:hidden">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={isEN ? 'Close' : 'Cerrar'}
+            className="absolute left-3.5 flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-[#c8c8d2] transition-colors hover:bg-[#353542] hover:text-white"
+          >
+            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+              <path d="M18 6L6 18M6 6l12 12" />
+            </svg>
+          </button>
+          <span className="text-[15px] font-bold text-white">
+            {isEN ? 'Language/Region' : 'Idioma/Región'}
+          </span>
+        </div>
+
+        <div className="max-h-[min(365px,55vh)] overflow-y-scroll p-5 pb-3 sm:max-h-[min(336px,60vh)]">
           <div className="mb-2.5 text-sm font-bold text-white">{isEN ? 'Language' : 'Idioma'}</div>
-          <div className="mb-5 grid grid-cols-2 gap-2.5">
+          <div className="mb-4 grid grid-cols-2 gap-2.5">
             {(['ES', 'EN'] as const).map((lang) => {
               const active = draftLang === lang;
               return (
@@ -239,8 +305,8 @@ export default function RegionModal({
                   onClick={() => setDraftLang(lang)}
                   className={`flex h-11 cursor-pointer items-center rounded-lg px-3.5 text-sm font-medium text-white transition-colors ${
                     active
-                      ? 'border border-[#e53e3e] bg-[#2a1d22]'
-                      : 'border border-[#3a3a45] bg-[#25252e] hover:border-[#555562]'
+                      ? 'border border-[#e53e3e] bg-[#2d232b]'
+                      : 'border border-[#454552] bg-[#353542] hover:border-[#5a5a68]'
                   }`}
                 >
                   {lang}
@@ -260,10 +326,10 @@ export default function RegionModal({
                   key={region.id}
                   type="button"
                   onClick={() => setDraftRegion(region)}
-                  className={`flex min-h-[48px] cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] leading-tight font-medium text-white transition-colors ${
+                  className={`flex min-h-[46px] cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] leading-tight font-medium text-white transition-colors ${
                     active
-                      ? 'border border-[#e53e3e] bg-[#2a1d22]'
-                      : 'border border-[#3a3a45] bg-[#25252e] hover:border-[#555562]'
+                      ? 'border border-[#e53e3e] bg-[#2d232b]'
+                      : 'border border-[#454552] bg-[#353542] hover:border-[#5a5a68]'
                   }`}
                 >
                   <RegionFlag regionId={region.id} />
@@ -274,13 +340,13 @@ export default function RegionModal({
           </div>
         </div>
 
-        <div className="border-t border-[#2a2a33]/80 bg-[#1e1e26] p-4">
+        <div className="shrink-0 bg-[#272731] px-5 pb-4 pt-3">
           <button
             type="button"
             onClick={() => onSave(draftRegion, draftLang)}
             className="w-full cursor-pointer rounded-lg border-none bg-[#e53e3e] py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#c53030]"
           >
-            {isEN ? 'Save' : 'Guardar'}
+            Save
           </button>
         </div>
       </div>
