@@ -371,6 +371,9 @@ export default function AccountAccessModal({
   const [usersList, setUsersList] = useState<UserProfile[]>([]);
   const [usersLoading, setUsersLoading] = useState(false);
   const [actionBusyUid, setActionBusyUid] = useState<string | null>(null);
+  const [confirmDeleteUid, setConfirmDeleteUid] = useState<string | null>(null);
+  const [confirmCleanupInactive, setConfirmCleanupInactive] = useState(false);
+  const [cleaningInactive, setCleaningInactive] = useState(false);
   const [customAmountByUid, setCustomAmountByUid] = useState<Record<string, string>>({});
   const [customUnitByUid, setCustomUnitByUid] = useState<Record<string, DurationUnit>>({});
 
@@ -778,6 +781,99 @@ export default function AccountAccessModal({
       setPanelError('No se pudo cambiar el estado de bloqueo de la cuenta.');
     } finally {
       setActionBusyUid(null);
+    }
+  };
+
+  const deleteUserCompletely = async (targetUid: string) => {
+    try {
+      const qSnap = await getDocs(query(collection(db, 'users', targetUid, 'queries'), limit(50)));
+      await Promise.allSettled(qSnap.docs.map((d) => deleteDoc(d.ref)));
+    } catch {
+      // Proceed to delete user doc even if subcollection read/delete fails
+    }
+    try {
+      const dSnap = await getDocs(query(collection(db, 'users', targetUid, 'devices'), limit(20)));
+      await Promise.allSettled(dSnap.docs.map((d) => deleteDoc(d.ref)));
+    } catch {
+      // Proceed to delete user doc even if subcollection read/delete fails
+    }
+    await deleteDoc(doc(db, 'users', targetUid));
+  };
+
+  const handleDeleteUser = async (target: UserProfile) => {
+    if (!isAdmin || actionBusyUid || target.role === 'admin') return;
+    setActionBusyUid(target.uid);
+    setPanelError(null);
+    setPanelSuccess(null);
+    const path = `users/${target.uid}`;
+    try {
+      await deleteUserCompletely(target.uid);
+      setUsersList((prev) => prev.filter((u) => u.uid !== target.uid));
+      setUserQueriesMap((prev) => {
+        const next = { ...prev };
+        delete next[target.uid];
+        return next;
+      });
+      setUserDevicesMap((prev) => {
+        const next = { ...prev };
+        delete next[target.uid];
+        return next;
+      });
+      if (expandedUid === target.uid) setExpandedUid(null);
+      if (expandedDevicesUid === target.uid) setExpandedDevicesUid(null);
+      setConfirmDeleteUid(null);
+      setPanelSuccess(`Usuario ${target.email} eliminado de la lista.`);
+    } catch (err) {
+      try {
+        handleFirestoreError(err, OperationType.DELETE, path);
+      } catch {
+        // Logged structured error above
+      }
+      setPanelError('No se pudo eliminar al usuario.');
+    } finally {
+      setActionBusyUid(null);
+    }
+  };
+
+  const handleCleanupInactiveUsers = async () => {
+    if (!isAdmin || cleaningInactive) return;
+    const targets = usersList.filter((u) => {
+      if (u.role === 'admin' || u.blocked) return false;
+      const msLeft = u.active && u.expiresAtMs > nowMs ? u.expiresAtMs - nowMs : 0;
+      return msLeft <= 0;
+    });
+    if (targets.length === 0) {
+      setConfirmCleanupInactive(false);
+      return;
+    }
+
+    setCleaningInactive(true);
+    setPanelError(null);
+    setPanelSuccess(null);
+    const removedUids = new Set<string>();
+    try {
+      for (const target of targets) {
+        try {
+          await deleteUserCompletely(target.uid);
+          removedUids.add(target.uid);
+        } catch {
+          // Continue deleting remaining inactive users
+        }
+      }
+      if (removedUids.size > 0) {
+        setUsersList((prev) => prev.filter((u) => !removedUids.has(u.uid)));
+        setPanelSuccess(
+          removedUids.size === 1
+            ? 'Se eliminó 1 usuario sin tiempo VIP.'
+            : `Se eliminaron ${removedUids.size} usuarios sin tiempo VIP.`
+        );
+      } else {
+        setPanelError('No se pudieron eliminar los usuarios inactivos.');
+      }
+    } finally {
+      setCleaningInactive(false);
+      setConfirmCleanupInactive(false);
+      setConfirmDeleteUid(null);
     }
   };
 
@@ -1567,23 +1663,62 @@ export default function AccountAccessModal({
               )}
 
               {/* Admin Users Management */}
-              {isAdmin && adminTab === 'usuarios' && (
+              {isAdmin && adminTab === 'usuarios' && (() => {
+                const inactiveCount = usersList.filter((u) => {
+                  if (u.role === 'admin' || u.blocked) return false;
+                  const msLeft = u.active && u.expiresAtMs > nowMs ? u.expiresAtMs - nowMs : 0;
+                  return msLeft <= 0;
+                }).length;
+
+                return (
                 <div className="flex flex-col gap-3">
                   <form
                     onSubmit={(e) => void handleActivateByCode(e)}
                     className="rounded-2xl border border-[#0284c7]/35 bg-[#101624] p-4"
                   >
-                    <div className="mb-2.5 flex items-center justify-between gap-2">
+                    <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
                       <span className="text-xs font-bold text-white">
                         Activar usuario por código (1 seg hasta 365 días)
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => void refreshUsersList()}
-                        className="cursor-pointer rounded-md border border-[#28344a] bg-[#161f31] px-2.5 py-1 text-[11px] font-medium text-[#cbd5e1] transition-colors hover:border-[#38bdf8] hover:text-white"
-                      >
-                        Actualizar
-                      </button>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {inactiveCount > 0 && !confirmCleanupInactive && (
+                          <button
+                            type="button"
+                            disabled={cleaningInactive}
+                            onClick={() => setConfirmCleanupInactive(true)}
+                            className="cursor-pointer rounded-md border border-[#e4372e]/50 bg-[#e4372e]/15 px-2.5 py-1 text-[11px] font-semibold text-[#fca5a5] transition-colors hover:bg-[#e4372e] hover:text-white disabled:opacity-50"
+                          >
+                            Limpiar sin VIP ({inactiveCount})
+                          </button>
+                        )}
+                        {confirmCleanupInactive && (
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={cleaningInactive}
+                              onClick={() => void handleCleanupInactiveUsers()}
+                              className="cursor-pointer rounded-md border-none bg-[#e4372e] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#cf2f27] disabled:opacity-50"
+                            >
+                              {cleaningInactive ? 'Eliminando...' : `Confirmar (${inactiveCount})`}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={cleaningInactive}
+                              onClick={() => setConfirmCleanupInactive(false)}
+                              className="cursor-pointer rounded-md border border-[#28344a] bg-[#161f31] px-2 py-1 text-[11px] font-medium text-[#cbd5e1] hover:text-white disabled:opacity-50"
+                            >
+                              Cancelar
+                            </button>
+                          </div>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => void refreshUsersList()}
+                          className="cursor-pointer rounded-md border border-[#28344a] bg-[#161f31] px-2.5 py-1 text-[11px] font-medium text-[#cbd5e1] transition-colors hover:border-[#38bdf8] hover:text-white"
+                        >
+                          Actualizar
+                        </button>
+                      </div>
                     </div>
                     <div className="flex flex-col gap-2 sm:flex-row">
                       <input
@@ -1770,6 +1905,37 @@ export default function AccountAccessModal({
                                 >
                                   {u.blocked ? 'Desbloquear cuenta' : 'Bloquear cuenta'}
                                 </button>
+                                {uMsLeft <= 0 && (
+                                  confirmDeleteUid === u.uid ? (
+                                    <div className="flex items-center gap-1.5">
+                                      <button
+                                        type="button"
+                                        disabled={isBusy}
+                                        onClick={() => void handleDeleteUser(u)}
+                                        className="cursor-pointer rounded-md border-none bg-[#e4372e] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#cf2f27] disabled:opacity-50"
+                                      >
+                                        {isBusy ? 'Eliminando...' : 'Confirmar'}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={isBusy}
+                                        onClick={() => setConfirmDeleteUid(null)}
+                                        className="cursor-pointer rounded-md border border-[#28344a] bg-[#161f31] px-2 py-1 text-[11px] font-medium text-[#cbd5e1] hover:text-white disabled:opacity-50"
+                                      >
+                                        Cancelar
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      disabled={isBusy}
+                                      onClick={() => setConfirmDeleteUid(u.uid)}
+                                      className="cursor-pointer rounded-md border border-[#7f1d1d]/70 bg-[#2a1216] px-2.5 py-1 text-[11px] font-semibold text-[#fca5a5] transition-colors hover:border-[#e4372e] hover:bg-[#e4372e] hover:text-white disabled:opacity-50"
+                                    >
+                                      Eliminar usuario
+                                    </button>
+                                  )
+                                )}
                               </div>
                             </div>
                           )}
@@ -1912,7 +2078,8 @@ export default function AccountAccessModal({
                     })
                   )}
                 </div>
-              )}
+                );
+              })()}
 
               {/* Sign out button */}
               <button

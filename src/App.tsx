@@ -18,6 +18,7 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 import RegionModal, { REGIONS, RegionFlag, RegionItem } from './components/RegionModal';
+import BannerCarousel from './components/BannerCarousel';
 import AccountAccessModal, { type DeviceRecord, type UserProfile } from './components/AccountAccessModal';
 import AccessGate, { type AccessBlockReason } from './components/AccessGate';
 import DevToolsGuard from './components/DevToolsGuard';
@@ -279,6 +280,7 @@ export default function App() {
   const [verifiedId, setVerifiedId] = useState('');
   const [verifiedNickname, setVerifiedNickname] = useState<string | null>(null);
   const [isVerifying, setIsVerifying] = useState(false);
+  const [showIdHelpModal, setShowIdHelpModal] = useState(false);
   const [idValido, setIdValido] = useState(false);
   const [estadoMsg, setEstadoMsg] = useState<{ text: string; type: 'invalido' | 'verificado' | 'cargando' } | null>(null);
   const [channelHighlighted, setChannelHighlighted] = useState(true);
@@ -691,14 +693,6 @@ export default function App() {
       }
     }
   };
-
-  useEffect(() => {
-    const slidesCount = selectedLang === 'EN' ? BANNER_SLIDES_EN.length : BANNER_SLIDES.length;
-    const timer = setInterval(() => {
-      setActiveBannerIdx((prev) => (prev + 1) % slidesCount);
-    }, 5000);
-    return () => clearInterval(timer);
-  }, [selectedLang]);
 
   useEffect(() => {
     const clearHoldTimer = () => {
@@ -1149,87 +1143,11 @@ export default function App() {
 
       {screen === 'main' && (
         <div className="container" id="main-content">
-          {(() => {
-            const slides = isEN ? BANNER_SLIDES_EN : BANNER_SLIDES;
-            const totalSlides = slides.length;
-            const safeActiveIdx = activeBannerIdx % totalSlides;
-            const prevIdx = (safeActiveIdx - 1 + totalSlides) % totalSlides;
-            const nextIdx = (safeActiveIdx + 1) % totalSlides;
-            const prevSlide = slides[prevIdx];
-            const activeSlide = slides[safeActiveIdx];
-            const nextSlide = slides[nextIdx];
-
-            return (
-              <div className="w-full overflow-hidden bg-[#1b1b25] md:py-4">
-                <div className="relative flex w-full items-center justify-center md:gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setActiveBannerIdx(prevIdx)}
-                    className="hidden shrink-0 cursor-pointer overflow-hidden border-0 bg-transparent p-0 md:block md:w-[60%] md:max-w-[740px] aspect-[900/340]"
-                    aria-label={prevSlide.alt}
-                  >
-                    <img
-                      src={prevSlide.src}
-                      alt={prevSlide.alt}
-                      className="pointer-events-none h-full w-full object-contain transition-all md:scale-[94.211%] md:rounded-xl md:opacity-50"
-                    />
-                  </button>
-
-                  <div className="relative w-full shrink-0 aspect-[900/340] md:w-[60%] md:max-w-[740px]">
-                    {activeSlide.href ? (
-                      <a
-                        href={activeSlide.href}
-                        target={activeSlide.external ? '_blank' : undefined}
-                        rel={activeSlide.external ? 'noreferrer' : undefined}
-                        className="block h-full w-full"
-                      >
-                        <img
-                          fetchPriority="high"
-                          src={activeSlide.src}
-                          alt={activeSlide.alt}
-                          className="pointer-events-none h-full w-full object-contain transition-all md:rounded-xl"
-                        />
-                      </a>
-                    ) : (
-                      <img
-                        fetchPriority="high"
-                        src={activeSlide.src}
-                        alt={activeSlide.alt}
-                        className="pointer-events-none h-full w-full object-contain transition-all md:rounded-xl"
-                      />
-                    )}
-
-                    <div className="absolute bottom-2.5 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2">
-                      {slides.map((s, idx) => (
-                        <button
-                          key={s.id}
-                          type="button"
-                          onClick={() => setActiveBannerIdx(idx)}
-                          aria-label={`Banner ${idx + 1}`}
-                          className={`h-2 w-2 cursor-pointer rounded-full border-0 transition-all ${
-                            idx === safeActiveIdx ? 'bg-[#e53e3e] scale-110' : 'bg-white/45 hover:bg-white/75'
-                          }`}
-                        />
-                      ))}
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setActiveBannerIdx(nextIdx)}
-                    className="hidden shrink-0 cursor-pointer overflow-hidden border-0 bg-transparent p-0 md:block md:w-[60%] md:max-w-[740px] aspect-[900/340]"
-                    aria-label={nextSlide.alt}
-                  >
-                    <img
-                      src={nextSlide.src}
-                      alt={nextSlide.alt}
-                      className="pointer-events-none h-full w-full object-contain transition-all md:scale-[94.211%] md:rounded-xl md:opacity-50"
-                    />
-                  </button>
-                </div>
-              </div>
-            );
-          })()}
+          <BannerCarousel
+            slides={isEN ? BANNER_SLIDES_EN : BANNER_SLIDES}
+            activeIdx={activeBannerIdx}
+            onChangeIdx={setActiveBannerIdx}
+          />
 
           <div className="seleccionar-juego">
             <div className="pointer-events-none absolute inset-x-0 top-0 z-[1] h-[26px] overflow-hidden">
@@ -1405,8 +1323,9 @@ export default function App() {
                           {isEN ? 'Player ID' : 'ID de jugador'}
                           <button
                             type="button"
-                            className="rounded-full text-sm outline-none transition-opacity hover:opacity-70"
-                            aria-label="Ayuda ID de jugador"
+                            onClick={() => setShowIdHelpModal(true)}
+                            className="cursor-pointer rounded-full border-none bg-transparent p-0 text-sm outline-none transition-opacity hover:opacity-75"
+                            aria-label={isEN ? 'Player ID help' : 'Ayuda ID de jugador'}
                           >
                             <QuestionIcon />
                           </button>
@@ -1533,12 +1452,12 @@ export default function App() {
                             </div>
                             <button
                               id="btn-verificar"
-                              className="shrink-0 cursor-pointer rounded-r-md border-none bg-primary-red px-5 py-[15px] text-sm/none font-semibold text-white shadow-none outline-none transition-colors hover:bg-primary-red-hover disabled:grayscale"
+                              className="shrink-0 cursor-pointer rounded-r-md border-none bg-primary-red px-5 py-[15px] text-sm/none font-semibold text-white shadow-none outline-none transition-colors hover:bg-primary-red-hover disabled:cursor-wait disabled:bg-[#52525e] disabled:text-[#a8a8b3] disabled:hover:bg-[#52525e]"
                               type="button"
                               disabled={isVerifying}
                               onClick={handleVerifyId}
                             >
-                              {isVerifying ? (isEN ? 'Verifying...' : 'Verificando...') : (isEN ? 'Login' : 'Iniciar Sesión')}
+                              {isEN ? 'Login' : 'Iniciar Sesión'}
                             </button>
                           </div>
                           {estadoMsg && (
@@ -2655,9 +2574,14 @@ export default function App() {
                   htmlFor="player-id-modal"
                 >
                   {isEN ? 'Player ID' : 'ID de jugador'}
-                  <span className="inline-flex text-sm text-text-title/80">
+                  <button
+                    type="button"
+                    onClick={() => setShowIdHelpModal(true)}
+                    className="inline-flex cursor-pointer border-none bg-transparent p-0 text-sm text-text-title/80 transition-opacity hover:opacity-75"
+                    aria-label={isEN ? 'Player ID help' : 'Ayuda ID de jugador'}
+                  >
                     <QuestionIcon />
-                  </span>
+                  </button>
                 </label>
 
                 <div ref={modalHistoryRef} className="relative">
@@ -2751,9 +2675,9 @@ export default function App() {
                 <button
                   type="submit"
                   disabled={isVerifying}
-                  className="mt-4 h-[46px] w-full cursor-pointer rounded-md border-none bg-[#e4372e] text-[15px] font-bold text-white transition-colors hover:bg-[#cf2f27] disabled:grayscale"
+                  className="mt-4 h-[46px] w-full cursor-pointer rounded-md border-none bg-[#e4372e] text-[15px] font-bold text-white transition-colors hover:bg-[#cf2f27] disabled:cursor-wait disabled:bg-[#52525e] disabled:text-[#a8a8b3] disabled:hover:bg-[#52525e]"
                 >
-                  {isVerifying ? (isEN ? 'Verifying...' : 'Verificando...') : (isEN ? 'Login' : 'Iniciar Sesión')}
+                  {isEN ? 'Login' : 'Iniciar Sesión'}
                 </button>
               </form>
 
@@ -3010,6 +2934,37 @@ export default function App() {
             >
               OK
             </button>
+          </div>
+        </div>
+      )}
+
+      {showIdHelpModal && (
+        <div
+          id="modal-ayuda-id"
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-[100004] flex items-center justify-center bg-black/75 p-4"
+          onClick={() => setShowIdHelpModal(false)}
+        >
+          <div
+            className="relative w-full max-w-[460px] overflow-hidden rounded-xl border border-[#3f3f4e] bg-[#1e1e26] shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setShowIdHelpModal(false)}
+              aria-label={isEN ? 'Close' : 'Cerrar'}
+              className="absolute right-2.5 top-2.5 z-10 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border-none bg-black/70 text-white transition-colors hover:bg-black/90"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" className="h-4 w-4">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
+            <img
+              src="/assets/aistudio/_CD7B2879-13DD-4BBD-B049-8DFEE38D71D4__9ede02a9.png"
+              alt={isEN ? 'How to find your Free Fire Player ID' : 'Cómo encontrar tu ID de jugador en Free Fire'}
+              className="block h-auto w-full object-contain"
+            />
           </div>
         </div>
       )}

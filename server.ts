@@ -11,6 +11,10 @@ const PORT = 3000;
 
 let claimedDevKeyHash: { salt: string; hash: string } | null = null;
 const devKeyAttempts = new Map<string, { count: number; resetAt: number }>();
+const playerLookupAttempts = new Map<string, { count: number; resetAt: number }>();
+
+const BLOCKED_BOT_UA_RE =
+  /GPTBot|ChatGPT-User|OAI-SearchBot|ClaudeBot|Claude-Web|anthropic-ai|PerplexityBot|Bytespider|CCBot|Google-Extended|FacebookBot|Diffbot|HTTrack|WebCopier|WebStripper|SiteSucker|Scrapy|Teleport|Wget|libwww-perl|python-requests/i;
 
 function checkRateLimit(ip: string): boolean {
   const now = Date.now();
@@ -22,6 +26,30 @@ function checkRateLimit(ip: string): boolean {
   if (entry.count >= 10) return false;
   entry.count += 1;
   return true;
+}
+
+function checkPlayerRateLimit(ip: string): boolean {
+  const now = Date.now();
+  const entry = playerLookupAttempts.get(ip);
+  if (!entry || now > entry.resetAt) {
+    playerLookupAttempts.set(ip, { count: 1, resetAt: now + 60_000 });
+    return true;
+  }
+  if (entry.count >= 25) return false;
+  entry.count += 1;
+  return true;
+}
+
+function isSameOriginRequest(req: express.Request): boolean {
+  const origin = req.get('origin');
+  if (!origin) return true;
+  try {
+    const originHost = new URL(origin).host.toLowerCase();
+    const requestHost = (req.get('host') || '').toLowerCase();
+    return Boolean(requestHost && originHost === requestHost);
+  } catch {
+    return false;
+  }
 }
 
 function hashPasscode(code: string, salt?: string): { salt: string; hash: string } {
@@ -115,8 +143,38 @@ const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function startServer() {
   const app = express();
+  app.disable('x-powered-by');
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '16kb' }));
+
+  app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'same-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    res.setHeader(
+      'X-Robots-Tag',
+      'noindex, nofollow, noarchive, nosnippet, noimageindex, noai, noimageai'
+    );
+
+    const ua = req.get('user-agent') || '';
+    if (BLOCKED_BOT_UA_RE.test(ua)) {
+      res
+        .status(403)
+        .type('text/plain')
+        .send('© CRXZ - Derechos de autor reservados. Clonación y raspado automatizado no autorizados.');
+      return;
+    }
+
+    if (req.path.startsWith('/api/')) {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+      if (!isSameOriginRequest(req)) {
+        res.status(403).json({ error: 'Acceso no autorizado' });
+        return;
+      }
+    }
+
+    next();
+  });
 
   app.get('/api/dev-key-status', (_req, res) => {
     res.json({ configured: isDevKeyConfigured() });
@@ -164,6 +222,12 @@ async function startServer() {
   });
 
   app.get('/api/player', async (req, res) => {
+    const ip = req.ip || 'unknown';
+    if (!checkPlayerRateLimit(ip)) {
+      res.status(429).json({ error: 'Demasiadas consultas. Espera un minuto.', nickname: null });
+      return;
+    }
+
     const rawUid = typeof req.query.uid === 'string' ? req.query.uid.trim() : '';
     const rawServer = typeof req.query.server === 'string' ? req.query.server.trim().toUpperCase() : 'US';
 

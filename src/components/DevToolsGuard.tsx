@@ -38,8 +38,21 @@ export default function DevToolsGuard() {
   useEffect(() => {
     if (unlocked) return;
 
+    let inspectAttempts = 0;
+    let openHits = 0;
+
+    const lockNow = () => {
+      setPromptOpen(false);
+      setLockedOut(true);
+    };
+
     const triggerPrompt = () => {
       if (lockedOut) return;
+      inspectAttempts += 1;
+      if (inspectAttempts >= 3) {
+        lockNow();
+        return;
+      }
       setPromptOpen(true);
       setErrorMsg(null);
       if (configured === null) {
@@ -61,6 +74,10 @@ export default function DevToolsGuard() {
       if (isViewSource || isSavePage) {
         e.preventDefault();
         e.stopPropagation();
+        inspectAttempts += 1;
+        if (inspectAttempts >= 3) {
+          lockNow();
+        }
         return;
       }
 
@@ -76,12 +93,46 @@ export default function DevToolsGuard() {
       e.stopPropagation();
     };
 
+    const handleDragStart = (e: DragEvent) => {
+      e.preventDefault();
+    };
+
+    // Detect docked DevTools only at top level so embedded preview iframes never false-trigger
+    const isTopLevel = (() => {
+      try {
+        return window.self === window.top;
+      } catch {
+        return false;
+      }
+    })();
+
+    const sizeCheckTimer = isTopLevel
+      ? window.setInterval(() => {
+          const widthGap = window.outerWidth - window.innerWidth;
+          const heightGap = window.outerHeight - window.innerHeight;
+          const looksOpen = widthGap > 220 || heightGap > 220;
+          if (looksOpen) {
+            openHits += 1;
+            if (openHits >= 2) {
+              lockNow();
+            }
+          } else {
+            openHits = 0;
+          }
+        }, 1200)
+      : null;
+
     window.addEventListener('keydown', handleKeyDown, true);
     document.addEventListener('contextmenu', handleContextMenu, true);
+    document.addEventListener('dragstart', handleDragStart, true);
 
     return () => {
       window.removeEventListener('keydown', handleKeyDown, true);
       document.removeEventListener('contextmenu', handleContextMenu, true);
+      document.removeEventListener('dragstart', handleDragStart, true);
+      if (sizeCheckTimer !== null) {
+        window.clearInterval(sizeCheckTimer);
+      }
     };
   }, [unlocked, lockedOut, configured]);
 
@@ -155,13 +206,20 @@ export default function DevToolsGuard() {
             </div>
           ))}
         </div>
-        <div className="relative z-10 rounded-xl border border-[#e4372e]/70 bg-black/90 px-8 py-6 text-center shadow-2xl">
+        <div className="relative z-10 mx-4 max-w-[380px] rounded-xl border border-[#e4372e]/70 bg-black/95 px-7 py-6 text-center shadow-2xl">
           <div className="text-lg font-bold tracking-widest text-[#e4372e]">
             ACCESO BLOQUEADO
           </div>
-          <p className="mt-2 text-xs text-[#a8a8b3]">
-            Se excedieron los 2 intentos permitidos.
+          <p className="mt-2.5 text-xs leading-relaxed text-[#cbd5e1]">
+            Derechos de autor reservados © CRXZ. Cierra las herramientas de desarrollador y actualiza la página para continuar.
           </p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="mt-4 h-9 cursor-pointer rounded-md border border-[#e4372e]/60 bg-[#e4372e]/15 px-4 text-xs font-bold text-[#fca5a5] transition-colors hover:bg-[#e4372e] hover:text-white"
+          >
+            Actualizar página
+          </button>
         </div>
       </div>
     );
