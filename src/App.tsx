@@ -20,6 +20,7 @@ import {
 import RegionModal, { REGIONS, RegionFlag, RegionItem } from './components/RegionModal';
 import BannerCarousel from './components/BannerCarousel';
 import PlayerHistoryDropdown from './components/PlayerHistoryDropdown';
+import TopupEventSection from './components/TopupEventSection';
 import AccountAccessModal, { type DeviceRecord, type UserProfile } from './components/AccountAccessModal';
 import AccessGate, { type AccessBlockReason } from './components/AccessGate';
 import DevToolsGuard from './components/DevToolsGuard';
@@ -248,6 +249,13 @@ const BANNER_SLIDES = [
     href: undefined,
     external: false,
   },
+  {
+    id: 'es-banner-2',
+    src: 'https://contentgarena-a.akamaihd.net/GOP/newshop_banners/519EA1211E77EC03.jpg?v=1797986012',
+    alt: 'Banner Promocional Free Fire',
+    href: undefined,
+    external: false,
+  },
 ];
 
 const BANNER_SLIDES_EN = [
@@ -273,6 +281,14 @@ interface RecentPlayer {
 }
 
 const HISTORY_STORAGE_KEY = 'pagostore_recent_players';
+const TOPUP_EVENT_STORAGE_KEY = 'pagostore_topup_event_by_id_v1';
+
+interface TopupEventProgressEntry {
+  points: number;
+  claimed: boolean;
+}
+
+type TopupEventProgressMap = Record<string, TopupEventProgressEntry>;
 
 export default function App() {
   const [selectedGame, setSelectedGame] = useState<'freefire' | 'deltaforce' | 'mhoutlanders'>('freefire');
@@ -305,6 +321,25 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState<'compra' | 'canjear'>('compra');
   const [selectedPkg, setSelectedPkg] = useState<PackageItem | null>(DIAMOND_PACKAGES[0]);
+  const [topupEventById, setTopupEventById] = useState<TopupEventProgressMap>(() => {
+    try {
+      const saved = localStorage.getItem(TOPUP_EVENT_STORAGE_KEY);
+      if (!saved) return {};
+      const parsed = JSON.parse(saved) as unknown;
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+      const clean: TopupEventProgressMap = {};
+      for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+        if (v && typeof v === 'object' && !Array.isArray(v)) {
+          const entry = v as Record<string, unknown>;
+          const pts = typeof entry.points === 'number' && Number.isFinite(entry.points) && entry.points >= 0 ? entry.points : 0;
+          clean[k] = { points: pts, claimed: Boolean(entry.claimed) };
+        }
+      }
+      return clean;
+    } catch {
+      return {};
+    }
+  });
   const [popoverOpen, setPopoverOpen] = useState(false);
 
   const [screen, setScreen] = useState<ActiveScreen>('main');
@@ -1010,12 +1045,51 @@ export default function App() {
       const fechaStr = `${now.toLocaleDateString('es-ES')} - ${now.toLocaleTimeString('es-ES')}`;
       setTxId(generateIdMov());
       setTxTime(fechaStr);
+      if (verifiedId) {
+        const addedPoints = selectedPkg.cant;
+        setTopupEventById((prev) => {
+          const existing = prev[verifiedId] ?? { points: 0, claimed: false };
+          const next: TopupEventProgressMap = {
+            ...prev,
+            [verifiedId]: {
+              ...existing,
+              points: existing.points + addedPoints,
+            },
+          };
+          try {
+            localStorage.setItem(TOPUP_EVENT_STORAGE_KEY, JSON.stringify(next));
+          } catch {
+            // Storage unavailable
+          }
+          return next;
+        });
+      }
       setIsCompletingPay(false);
       setScreen('loading-exito');
       setTimeout(() => {
         setScreen('exito');
       }, 1000);
     }, 2000);
+  };
+
+  const handleClaimLuckTicket = () => {
+    if (!verifiedId) return;
+    setTopupEventById((prev) => {
+      const existing = prev[verifiedId] ?? { points: 0, claimed: false };
+      const next: TopupEventProgressMap = {
+        ...prev,
+        [verifiedId]: {
+          ...existing,
+          claimed: true,
+        },
+      };
+      try {
+        localStorage.setItem(TOPUP_EVENT_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // Storage unavailable
+      }
+      return next;
+    });
   };
 
   const handleReturnHome = () => {
@@ -1272,6 +1346,18 @@ export default function App() {
                 </div>
               </div>
             </div>
+
+            <TopupEventSection
+              isEN={isEN}
+              isLoggedIn={Boolean(idValido && verifiedId)}
+              points={verifiedId ? (topupEventById[verifiedId]?.points ?? 0) : 0}
+              claimed={verifiedId ? Boolean(topupEventById[verifiedId]?.claimed) : false}
+              onClaim={handleClaimLuckTicket}
+              onRequireLogin={() => {
+                setHistoryOpen(false);
+                setShowLoginModal(true);
+              }}
+            />
 
             <div className="mb-10 flex flex-col gap-6 empty:hidden">
               <div>
