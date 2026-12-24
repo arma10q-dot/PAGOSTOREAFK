@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import type { User } from 'firebase/auth';
 import { generateAccessCode } from '../firebase';
+import { PRIVACY_SECTION_EN_LINES, PRIVACY_SECTION_LINES } from '../data/termsText';
 import type { UserProfile } from './AccountAccessModal';
 
 export type AccessBlockReason = 'account-blocked' | 'device-blocked' | null;
@@ -42,8 +43,11 @@ export default function AccessGate({
 }: AccessGateProps) {
   const [signingIn, setSigningIn] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [showTermsModal, setShowTermsModal] = useState(false);
 
   const handleSignIn = async () => {
+    if (!termsAccepted) return;
     setSigningIn(true);
     try {
       await onSignIn();
@@ -129,6 +133,31 @@ export default function AccessGate({
                 Inicia sesión con tu cuenta de Google para obtener tu Site ID y solicitar la activación VIP.
               </p>
 
+              <div className="mt-4 w-full rounded-xl border border-[#283042] bg-[#161b26] px-4 py-3 text-center">
+                <p className="m-0 text-[12.5px] leading-snug text-[#cbd5e1]">
+                  {termsAccepted ? (
+                    <span className="font-semibold text-[#4ade80]">
+                      ✓ Términos y condiciones leídos y aceptados.
+                    </span>
+                  ) : (
+                    <>
+                      <span className="font-semibold text-[#f59e0b]">Aviso:</span> Debes leer y aceptar los términos y condiciones antes de iniciar sesión.
+                    </>
+                  )}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowTermsModal(true)}
+                  className="mt-2.5 inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[#3b4760] bg-[#1f2738] px-3.5 py-1.5 text-[12px] font-semibold text-white transition-colors hover:border-[#60a5fa] hover:bg-[#263148]"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" className="h-3.5 w-3.5 text-[#60a5fa]">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" strokeLinejoin="round" />
+                    <path d="M14 2v6h6M8 13h8M8 17h6" strokeLinecap="round" />
+                  </svg>
+                  Ver Términos y Condiciones
+                </button>
+              </div>
+
               {authError && (
                 <p className="mt-4 w-full rounded-lg border border-[#e4372e]/40 bg-[#e4372e]/10 px-3 py-2 text-xs text-[#fca5a5]">
                   {authError}
@@ -138,10 +167,16 @@ export default function AccessGate({
               <button
                 type="button"
                 onClick={() => void handleSignIn()}
-                disabled={signingIn}
-                className="mt-6 flex h-11 w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl border-none bg-[#e4372e] text-sm font-bold text-white transition-colors hover:bg-[#cf2f27] disabled:opacity-60"
+                disabled={!termsAccepted || signingIn}
+                className={`mt-5 flex h-11 w-full items-center justify-center gap-2.5 rounded-xl border-none text-sm font-bold transition-colors ${
+                  !termsAccepted
+                    ? 'cursor-not-allowed bg-[#333846] text-[#8d95a6]'
+                    : signingIn
+                      ? 'cursor-wait bg-[#e4372e]/70 text-white'
+                      : 'cursor-pointer bg-[#e4372e] text-white hover:bg-[#cf2f27]'
+                }`}
               >
-                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-white">
+                <span className={`flex h-5 w-5 items-center justify-center rounded-full bg-white ${!termsAccepted ? 'opacity-50' : ''}`}>
                   <svg viewBox="0 0 28 28" className="h-4 w-4">
                     <path d="M8.18376 14.0001C8.18376 13.3651 8.29209 12.756 8.48376 12.1851L5.11876 9.66846C4.44268 11.0122 4.09159 12.4959 4.09376 14.0001C4.09376 15.5568 4.46209 17.0251 5.11709 18.3285L8.48043 15.8076C8.28432 15.2252 8.18412 14.6147 8.18376 14.0001Z" fill="#FBBC05" />
                     <path d="M14.0922 8.22266C15.5005 8.22266 16.773 8.71099 17.773 9.51099L20.6822 6.66682C18.9097 5.15599 16.6372 4.22266 14.0922 4.22266C10.1405 4.22266 6.74385 6.43516 5.11719 9.66849L8.48385 12.1852C9.25885 9.88016 11.4689 8.22266 14.0922 8.22266Z" fill="#EA4335" />
@@ -260,6 +295,71 @@ export default function AccessGate({
           )}
         </div>
       </div>
+
+      {showTermsModal && (
+        <div
+          className="fixed inset-0 z-[100020] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowTermsModal(false);
+          }}
+        >
+          <div className="w-full max-w-[440px] overflow-hidden rounded-2xl border border-[#2a3346] bg-[#121620] text-white shadow-2xl">
+            <div className="h-[3px] w-full bg-gradient-to-r from-[#e4372e] via-[#f59e0b] to-[#e4372e]" />
+            <div className="px-6 py-5">
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <h2 className="m-0 text-[16px] font-bold text-white">
+                  Términos y Condiciones · Privacidad
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setShowTermsModal(false)}
+                  aria-label="Cerrar"
+                  className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-[#9aa3b5] hover:bg-[#1f2636] hover:text-white"
+                >
+                  ✕
+                </button>
+              </div>
+              <div className="max-h-[55vh] space-y-3 overflow-y-auto rounded-xl border border-[#242c3c] bg-[#161b26] p-4 text-[13px] leading-relaxed text-[#cbd5e1]">
+                <div className="text-[11px] font-bold uppercase tracking-[0.06em] text-[#f87171]">
+                  Español
+                </div>
+                {PRIVACY_SECTION_LINES.slice(1).map((line) => (
+                  <p key={line} className="m-0">
+                    {line}
+                  </p>
+                ))}
+                <div className="my-2 border-t border-[#283145] pt-3 text-[11px] font-bold uppercase tracking-[0.06em] text-[#60a5fa]">
+                  English
+                </div>
+                {PRIVACY_SECTION_EN_LINES.slice(1).map((line) => (
+                  <p key={line} className="m-0">
+                    {line}
+                  </p>
+                ))}
+              </div>
+              <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTermsAccepted(true);
+                    setShowTermsModal(false);
+                  }}
+                  className="h-10 flex-1 cursor-pointer rounded-xl border-none bg-[#e4372e] text-sm font-bold text-white transition-colors hover:bg-[#cf2f27]"
+                >
+                  He leído y acepto
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowTermsModal(false)}
+                  className="h-10 cursor-pointer rounded-xl border border-[#2e384e] bg-[#1a202e] px-4 text-sm font-semibold text-[#cbd5e1] transition-colors hover:bg-[#232b3e] hover:text-white"
+                >
+                  Cerrar
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
