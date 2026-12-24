@@ -89,11 +89,11 @@ function TokenHexIcon() {
 
 function SmallDiamondIcon() {
   return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" className="inline-block align-[-2px]">
-      <path d="M5 4H19L22 9L12 21L2 9L5 4Z" fill="#38bdf8" />
-      <path d="M5 4H19L16 9H8L5 4Z" fill="#bae6fd" />
-      <path d="M8 9H16L12 21L8 9Z" fill="#0284c7" />
-    </svg>
+    <img
+      src="https://cdn-gop.garenanow.com/gop/app/0000/100/067/point.png"
+      alt="Diamantes"
+      className="ms-1 inline-block h-3.5 w-3.5 object-contain md:-mt-1 md:h-4 md:w-4"
+    />
   );
 }
 
@@ -148,6 +148,13 @@ export default function TopupEventSection({
 
   const barPct = computeBarPercent(points, isLoggedIn);
   const effectivePoints = isLoggedIn ? points : 0;
+  const nextMilestone = MILESTONES.find((m) => effectivePoints < m.value) ?? null;
+  const missingPoints = nextMilestone ? nextMilestone.value - effectivePoints : 0;
+  const nextRewardLabel = nextMilestone
+    ? nextMilestone.qty
+      ? `${nextMilestone.rewardName} ${nextMilestone.qty}`
+      : nextMilestone.rewardName
+    : '';
 
   const handleClaimClick = () => {
     if (!isLoggedIn) {
@@ -364,7 +371,7 @@ export default function TopupEventSection({
           </div>
         </div>
 
-        {!isLoggedIn && (
+        {!isLoggedIn ? (
           <div className="mt-2 text-[12px] text-[#b4b4c2]">
             *{' '}
             <button
@@ -378,7 +385,29 @@ export default function TopupEventSection({
               ? 'to track the cumulative progress of your top-ups'
               : 'para seguir el progreso acumulado de tus recargas'}
           </div>
-        )}
+        ) : nextMilestone ? (
+          <div className="mt-2 text-[13px] text-[#dedee5]">
+            {isEN ? (
+              <>
+                You need{' '}
+                <span className="font-bold text-[#e53e3e]">
+                  {missingPoints.toLocaleString('en-US')}
+                </span>{' '}
+                more to reach{' '}
+                <span className="font-bold text-[#e53e3e]">+{nextRewardLabel}</span>
+              </>
+            ) : (
+              <>
+                Te faltan{' '}
+                <span className="font-bold text-[#e53e3e]">
+                  {missingPoints.toLocaleString('en-US')}
+                </span>{' '}
+                para llegar a{' '}
+                <span className="font-bold text-[#e53e3e]">+{nextRewardLabel}</span>
+              </>
+            )}
+          </div>
+        ) : null}
       </div>
 
       {/* Successfully Claimed Modal (exact match to screenshot) */}

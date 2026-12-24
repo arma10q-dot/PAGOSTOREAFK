@@ -2696,7 +2696,7 @@ export default function App() {
 
       {showLogoutModal && (
         <div
-          className="screen z-[100001] bg-black/75"
+          className="fixed inset-0 z-[100001] flex items-center justify-center overflow-y-auto bg-black/50 p-5"
           id="modalConfirmarSalir"
         >
           <div className="grid h-full w-full place-items-center p-2">
