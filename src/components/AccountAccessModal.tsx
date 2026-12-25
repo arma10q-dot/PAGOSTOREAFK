@@ -384,7 +384,7 @@ export default function AccountAccessModal({
   const [expandedDevicesUid, setExpandedDevicesUid] = useState<string | null>(null);
   const [userDevicesMap, setUserDevicesMap] = useState<Record<string, DeviceRecord[]>>({});
   const [userDevicesLoadingUid, setUserDevicesLoadingUid] = useState<string | null>(null);
-  const [userOnlineMap, setUserOnlineMap] = useState<Record<string, boolean>>({});
+  const [userLastSeenMsMap, setUserLastSeenMsMap] = useState<Record<string, number>>({});
 
   const [panelError, setPanelError] = useState<string | null>(null);
   const [panelSuccess, setPanelSuccess] = useState<string | null>(null);
@@ -490,12 +490,10 @@ export default function AccountAccessModal({
 
   const refreshUsersOnlineStatus = async (list: UserProfile[]) => {
     if (!isAdmin || list.length === 0) return;
-    const now = Date.now();
-    const ONLINE_WINDOW_MS = 90000;
     const entries = await Promise.allSettled(
       list.map(async (u) => {
         if (user && u.uid === user.uid) {
-          return [u.uid, true] as const;
+          return [u.uid, Date.now()] as const;
         }
         const q = query(
           collection(db, 'users', u.uid, 'devices'),
@@ -504,7 +502,7 @@ export default function AccountAccessModal({
         );
         const snap = await getDocs(q);
         if (snap.empty) {
-          return [u.uid, false] as const;
+          return [u.uid, 0] as const;
         }
         const dev = snap.docs[0].data() as DeviceRecord;
         const lastSeenMs =
@@ -513,15 +511,15 @@ export default function AccountAccessModal({
             : dev.lastSeenAt && typeof dev.lastSeenAt.toDate === 'function'
               ? dev.lastSeenAt.toDate().getTime()
               : 0;
-        return [u.uid, lastSeenMs > 0 && now - lastSeenMs <= ONLINE_WINDOW_MS] as const;
+        return [u.uid, lastSeenMs] as const;
       })
     );
-    setUserOnlineMap((prev) => {
+    setUserLastSeenMsMap((prev) => {
       const next = { ...prev };
       for (const result of entries) {
         if (result.status === 'fulfilled') {
-          const [uid, online] = result.value;
-          next[uid] = online;
+          const [uid, ms] = result.value;
+          next[uid] = ms;
         }
       }
       return next;
@@ -571,7 +569,7 @@ export default function AccountAccessModal({
     if (!open || !isAdmin || adminTab !== 'usuarios' || usersList.length === 0) return;
     const timer = window.setInterval(() => {
       void refreshUsersOnlineStatus(usersList);
-    }, 30000);
+    }, 8000);
     return () => window.clearInterval(timer);
   }, [open, isAdmin, adminTab, usersList]);
 
@@ -1836,23 +1834,23 @@ export default function AccountAccessModal({
                           <div className="flex flex-wrap items-start justify-between gap-2">
                             <div className="min-w-0">
                               <div className="flex items-center gap-2">
-                                <span
-                                  className={
-                                    userOnlineMap[u.uid] || (user && u.uid === user.uid)
-                                      ? 'dot-parpadeo-1s h-2.5 w-2.5 shrink-0 rounded-full bg-[#22c55e] shadow-[0_0_8px_#22c55e]'
-                                      : 'h-2.5 w-2.5 shrink-0 rounded-full bg-[#64748b]'
-                                  }
-                                  title={
-                                    userOnlineMap[u.uid] || (user && u.uid === user.uid)
-                                      ? 'En línea'
-                                      : 'Desconectado'
-                                  }
-                                  aria-label={
-                                    userOnlineMap[u.uid] || (user && u.uid === user.uid)
-                                      ? 'En línea'
-                                      : 'Desconectado'
-                                  }
-                                />
+                                {(() => {
+                                  const lastSeenMs = userLastSeenMsMap[u.uid] || 0;
+                                  const isUserOnline =
+                                    Boolean(user && u.uid === user.uid) ||
+                                    (lastSeenMs > 0 && nowMs - lastSeenMs <= 22000);
+                                  return (
+                                    <span
+                                      className={
+                                        isUserOnline
+                                          ? 'dot-parpadeo-1s h-2.5 w-2.5 shrink-0 rounded-full bg-[#22c55e] shadow-[0_0_8px_#22c55e]'
+                                          : 'h-2.5 w-2.5 shrink-0 rounded-full bg-[#64748b]'
+                                      }
+                                      title={isUserOnline ? 'En línea' : 'Desconectado'}
+                                      aria-label={isUserOnline ? 'En línea' : 'Desconectado'}
+                                    />
+                                  );
+                                })()}
                                 <span className="truncate text-sm font-semibold text-white">
                                   {u.displayName || 'Sin nombre'}
                                 </span>

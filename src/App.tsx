@@ -670,13 +670,19 @@ export default function App() {
         void ping();
       }
     };
+    const handleFocus = () => {
+      void ping();
+    };
+    void ping();
     const timer = window.setInterval(() => {
       void ping();
-    }, 30000);
+    }, 8000);
     document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('focus', handleFocus);
     return () => {
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('focus', handleFocus);
     };
   }, [fbUser?.uid, isUserAdmin, localDevice.deviceId]);
 

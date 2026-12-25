@@ -30,9 +30,14 @@ export default function BannerCarousel({
   const [hovered, setHovered] = useState(false);
   const [virtualIdx, setVirtualIdx] = useState(safeIdx);
   const [animateTrack, setAnimateTrack] = useState(true);
+  const virtualIdxRef = useRef(safeIdx);
   const prevSignatureRef = useRef(slidesSignature);
   const isAnimatingRef = useRef(false);
   const unlockTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    virtualIdxRef.current = virtualIdx;
+  }, [virtualIdx]);
 
   const mod = useCallback((n: number, m: number) => ((n % m) + m) % m, []);
 
@@ -41,6 +46,7 @@ export default function BannerCarousel({
     if (prevSignatureRef.current !== slidesSignature) {
       prevSignatureRef.current = slidesSignature;
       setAnimateTrack(false);
+      virtualIdxRef.current = safeIdx;
       setVirtualIdx(safeIdx);
       window.requestAnimationFrame(() => {
         window.requestAnimationFrame(() => {
@@ -75,11 +81,10 @@ export default function BannerCarousel({
       if (total <= 1 || delta === 0 || isAnimatingRef.current) return;
       isAnimatingRef.current = true;
       setAnimateTrack(true);
-      setVirtualIdx((prev) => {
-        const nextVirtual = prev + delta;
-        onChangeIdx(mod(nextVirtual, total));
-        return nextVirtual;
-      });
+      const nextVirtual = virtualIdxRef.current + delta;
+      virtualIdxRef.current = nextVirtual;
+      setVirtualIdx(nextVirtual);
+      onChangeIdx(mod(nextVirtual, total));
       if (unlockTimerRef.current !== null) {
         window.clearTimeout(unlockTimerRef.current);
       }
