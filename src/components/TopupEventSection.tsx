@@ -279,10 +279,10 @@ export default function TopupEventSection({
             {isLoggedIn && (
               <div className="mt-1.5 flex items-center gap-1.5 text-[13px] text-[#d6d6e0]">
                 <span>{isEN ? 'Points earned:' : 'Puntos adquiridos:'}</span>
-                <span className="font-bold text-[#e53e3e]">
+                <span className="font-['Inter'] font-bold text-[#e53e3e]">
                   {effectivePoints.toLocaleString('en-US')}
                 </span>
-                <span className="text-[#c8c8d4]">/1,000</span>
+                <span className="font-['Inter'] text-[#c8c8d4]">/1,000</span>
                 <SmallDiamondIcon />
               </div>
             )}
@@ -298,8 +298,28 @@ export default function TopupEventSection({
         </div>
 
         {/* Horizontal progress track + dots + reward boxes */}
-        <div className="mt-5 px-0.5">
+        <div className={`px-0.5 ${isLoggedIn && effectivePoints === 0 ? 'mt-9' : 'mt-5'}`}>
           <div className="relative h-[10px] w-full rounded-full bg-[#dedee5]">
+            {isLoggedIn && effectivePoints === 0 && (
+              <div
+                className="pointer-events-none absolute -top-[34px] z-[3] flex -translate-x-1/2 flex-col items-center"
+                style={{ left: '10%' }}
+              >
+                <div className="flex items-center gap-1 rounded-full bg-[#dcdce4] px-2.5 py-0.5 text-[12px] font-bold leading-tight text-[#22222d] shadow-md">
+                  <img
+                    src="https://cdn-gop.garenanow.com/gop/app/0000/100/067/point.png"
+                    alt=""
+                    className="h-3.5 w-3.5 object-contain"
+                  />
+                  <span className="font-['Inter']">0</span>
+                </div>
+                <span
+                  aria-hidden="true"
+                  className="-mt-[1px] h-0 w-0 border-x-[5px] border-t-[5px] border-x-transparent border-t-[#dcdce4]"
+                />
+              </div>
+            )}
+
             <div
               className="h-full rounded-full bg-[#e53e3e] transition-all duration-700 ease-out"
               style={{ width: `${barPct}%` }}
@@ -330,7 +350,7 @@ export default function TopupEventSection({
           {/* Labels & reward boxes positioned directly below each dot */}
           <div className="relative mt-3 h-[74px] w-full">
             <div
-              className={`absolute top-0 -translate-x-1/2 text-center text-[12px] font-medium ${
+              className={`absolute top-0 -translate-x-1/2 text-center font-['Inter'] text-[12px] font-medium ${
                 isLoggedIn && effectivePoints > 0 ? 'text-[#e53e3e]' : 'text-[#dedee5]'
               }`}
               style={{ left: '10%' }}
@@ -359,7 +379,7 @@ export default function TopupEventSection({
                     )}
                   </div>
                   <span
-                    className={`mt-1.5 text-[12px] font-medium ${
+                    className={`mt-1.5 font-['Inter'] text-[12px] font-medium ${
                       reached ? 'text-[#e53e3e]' : 'text-[#dedee5]'
                     }`}
                   >
@@ -390,7 +410,7 @@ export default function TopupEventSection({
             {isEN ? (
               <>
                 You need{' '}
-                <span className="font-bold text-[#e53e3e]">
+                <span className="font-['Inter'] font-bold text-[#e53e3e]">
                   {missingPoints.toLocaleString('en-US')}
                 </span>{' '}
                 more to reach{' '}
@@ -399,7 +419,7 @@ export default function TopupEventSection({
             ) : (
               <>
                 Te faltan{' '}
-                <span className="font-bold text-[#e53e3e]">
+                <span className="font-['Inter'] font-bold text-[#e53e3e]">
                   {missingPoints.toLocaleString('en-US')}
                 </span>{' '}
                 para llegar a{' '}
@@ -479,7 +499,7 @@ export default function TopupEventSection({
                     <div key={m.value}>
                       <div className="mb-2 flex items-center gap-2 text-[16px] font-bold text-white">
                         <TierMedalBadge tier={m.value} />
-                        <span>{m.label}</span>
+                        <span className="font-['Inter']">{m.label}</span>
                         <SmallDiamondIcon />
                       </div>
                       <div className="ml-4 flex items-center gap-4 rounded-lg bg-[#1e1e27] px-4 py-4">

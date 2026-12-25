@@ -105,7 +105,7 @@ export default function PlayerHistoryDropdown({
                   {isEN ? 'Username:' : 'Nombre de usuario:'} {item.nickname}
                 </div>
                 <div className="mt-0.5 text-[12px] text-[#b0b0b8]">
-                  {isEN ? 'Player ID:' : 'ID de Jugador:'} {item.id}
+                  {isEN ? 'Player ID:' : 'ID de Jugador:'} <span className="font-['Inter']">{item.id}</span>
                 </div>
               </div>
             </div>

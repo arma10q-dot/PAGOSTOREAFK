@@ -396,6 +396,7 @@ export default function App() {
 
   const [promoCode, setPromoCode] = useState('');
   const [paymentCancelled, setPaymentCancelled] = useState(false);
+  const [isPayPalLoading, setIsPayPalLoading] = useState(false);
   const [txId, setTxId] = useState('00900000');
   const [txTime, setTxTime] = useState('20/7/2026, 16:01:54');
   const [copiedId, setCopiedId] = useState(false);
@@ -416,6 +417,7 @@ export default function App() {
   const popoverPanelRef = useRef<HTMLDivElement>(null);
   const popoverBtnRef = useRef<HTMLButtonElement>(null);
   const popoverCloseTimerRef = useRef<number | null>(null);
+  const paypalLoadTimerRef = useRef<number | null>(null);
   const ownerHoldTimerRef = useRef<number | null>(null);
 
   const openPopover = () => {
@@ -440,6 +442,9 @@ export default function App() {
     return () => {
       if (popoverCloseTimerRef.current !== null) {
         window.clearTimeout(popoverCloseTimerRef.current);
+      }
+      if (paypalLoadTimerRef.current !== null) {
+        window.clearTimeout(paypalLoadTimerRef.current);
       }
     };
   }, []);
@@ -646,6 +651,34 @@ export default function App() {
       if (deviceUnsub) deviceUnsub();
     };
   }, [localDevice]);
+
+  useEffect(() => {
+    if (!fbUser || isUserAdmin || !localDevice.deviceId) return;
+    const deviceRef = doc(db, 'users', fbUser.uid, 'devices', localDevice.deviceId);
+    const ping = async () => {
+      if (document.visibilityState !== 'visible') return;
+      try {
+        await updateDoc(deviceRef, {
+          lastSeenAt: serverTimestamp(),
+        });
+      } catch {
+        // Ignore transient offline/permission heartbeat errors
+      }
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void ping();
+      }
+    };
+    const timer = window.setInterval(() => {
+      void ping();
+    }, 30000);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [fbUser?.uid, isUserAdmin, localDevice.deviceId]);
 
   const handleGoogleSignIn = async () => {
     setAuthError(null);
@@ -1009,16 +1042,27 @@ export default function App() {
   };
 
   const handleContinuePayment = () => {
+    if (paypalLoadTimerRef.current !== null) {
+      window.clearTimeout(paypalLoadTimerRef.current);
+      paypalLoadTimerRef.current = null;
+    }
     setPaymentCancelled(false);
-    setScreen('loading-paypal');
-    setTimeout(() => {
-      setIsCompletingPay(false);
-      setScreen('metodos');
-    }, 1000);
+    setIsCompletingPay(false);
+    setIsPayPalLoading(true);
+    setScreen('metodos');
+    paypalLoadTimerRef.current = window.setTimeout(() => {
+      paypalLoadTimerRef.current = null;
+      setIsPayPalLoading(false);
+    }, 1300);
   };
 
   const handleCancelPayment = () => {
     if (isCompletingPay) return;
+    if (paypalLoadTimerRef.current !== null) {
+      window.clearTimeout(paypalLoadTimerRef.current);
+      paypalLoadTimerRef.current = null;
+    }
+    setIsPayPalLoading(false);
     setPaymentCancelled(true);
     setScreen('resumen');
   };
@@ -1428,7 +1472,7 @@ export default function App() {
                               <input
                                 ref={idInputRef}
                                 id="player-id"
-                                className={`form-input h-full w-full rounded-l-md border border-r-0 bg-bg-unselected px-4 text-[16px] font-medium tracking-[0.015em] text-[#d7d7d9] placeholder:font-normal placeholder:text-[#9c9ca6] shadow-none outline-none ltr:pr-[46px] rtl:pl-[46px] ${
+                                className={`form-input h-full w-full rounded-l-md border border-r-0 bg-bg-unselected px-4 font-['Inter'] text-[16px] font-medium tracking-[0.015em] text-[#d7d7d9] placeholder:font-['Plus_Jakarta_Sans'] placeholder:font-normal placeholder:text-[#9c9ca6] shadow-none outline-none ltr:pr-[46px] rtl:pl-[46px] ${
                                   estadoMsg?.type === 'invalido'
                                     ? 'border-[#e4372e]'
                                     : 'border-[#3f3f4e]'
@@ -2004,8 +2048,8 @@ export default function App() {
       {(screen === 'resumen' || screen === 'metodos' || screen === 'loading-exito') && selectedPkg && (
         <div className="screen screen-resumen" id="pantalla-resumen">
           <div className="relative z-[2] flex min-h-[calc(100vh-56px)] w-full flex-col items-center md:px-4 md:pt-8">
-            <div className="w-full overflow-hidden bg-[#181822] md:max-w-[590px] md:rounded-xl md:border md:border-[#2a2a36] md:shadow-[0_24px_60px_rgba(0,0,0,0.6)]">
-              <div className="relative h-[116px] w-full bg-[url('https://assets.garena.com/gop/mshop/www/live/assets/FF-f997537d.jpg')] bg-cover bg-center sm:h-[136px]">
+            <div className="w-full overflow-hidden bg-[#181822] md:max-w-[680px] md:rounded-xl md:border md:border-[#2a2a36] md:shadow-[0_24px_60px_rgba(0,0,0,0.6)]">
+              <div className="relative h-[132px] w-full bg-[url('https://assets.garena.com/gop/mshop/www/live/assets/FF-f997537d.jpg')] bg-cover bg-center sm:h-[164px]">
                 <div className="absolute inset-0 bg-gradient-to-b from-black/15 via-black/25 to-[#181822]/90" />
                 <button
                   id="btn-regresar"
@@ -2019,15 +2063,15 @@ export default function App() {
                 </button>
               </div>
 
-              <div className="relative z-[2] -mt-10 flex justify-center">
-                <div className="h-[74px] w-[74px] overflow-hidden rounded-xl border border-white/25 bg-[#181822] shadow-lg">
+              <div className="relative z-[2] -mt-11 flex justify-center">
+                <div className="h-[82px] w-[82px] overflow-hidden rounded-xl border border-white/25 bg-[#181822] shadow-lg">
                   <img src={ICONO_FF} alt="Free Fire" className="h-full w-full object-cover" />
                 </div>
               </div>
 
-              <h2 className="mb-5 mt-3 text-center text-[22px] font-bold text-white">Free Fire</h2>
+              <h2 className="mb-6 mt-3.5 text-center text-[24px] font-bold text-white">Free Fire</h2>
 
-              <div className="px-5 pb-5 sm:px-6">
+              <div className="px-6 pb-6 sm:px-8">
                 {isSpecialOffer ? (
                   <div className="mb-4 flex items-center justify-between gap-4 text-[15px]">
                     <span className="shrink-0 text-[#c8c8d4]">{isEN ? 'Total amount' : 'Monto total'}</span>
@@ -2086,7 +2130,7 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="border-t border-[#2a2a35] px-5 py-5 sm:px-6">
+              <div className="border-t-[10px] border-[#121218] px-6 py-6 sm:px-8">
                 <div className="mb-3 text-[15px] font-semibold text-white">{isEN ? 'Promo Code' : 'Código promocional'}</div>
                 <div className="flex items-stretch">
                   <input
@@ -2114,7 +2158,7 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="border-t border-[#2a2a35] px-5 py-5 sm:px-6">
+              <div className="border-t-[10px] border-[#121218] px-6 py-6 sm:px-8">
                 {paymentCancelled && screen === 'resumen' && (
                   <p
                     id="mensaje-transaccion-cancelada"
@@ -2128,7 +2172,7 @@ export default function App() {
                   type="button"
                   disabled={screen === 'loading-exito'}
                   onClick={handleContinuePayment}
-                  className={`flex min-h-[56px] w-full cursor-pointer items-center justify-center rounded-md border-none bg-[#ffc439] py-3.5 text-center text-xl font-black italic shadow-sm transition-colors hover:bg-[#f7b928] disabled:cursor-wait ${
+                  className={`flex min-h-[58px] w-full cursor-pointer items-center justify-center rounded-md border-none bg-[#ffc439] py-3.5 text-center text-xl font-black italic shadow-sm transition-colors hover:bg-[#f7b928] disabled:cursor-wait ${
                     paymentCancelled && screen === 'resumen'
                       ? 'ring-2 ring-[#009cde] outline outline-2 outline-offset-2 outline-[#003087]'
                       : ''
@@ -2181,9 +2225,22 @@ export default function App() {
 
       {screen === 'loading-paypal' && (
         <div className="screen bg-white" id="pantalla-cargando-paypal">
-          <div className="relative flex h-[100px] w-[100px] items-center justify-center">
+          <div className="relative flex h-[96px] w-[96px] items-center justify-center">
             <div className="circulo-carga absolute inset-0 m-0 h-full w-full" />
-            <img width={50} height={50} src="https://img.icons8.com/ios/50/lock--v1.png" alt="Seguro" />
+            <svg
+              width="38"
+              height="38"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="#6b7280"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-label="Seguro"
+            >
+              <rect x="5" y="11" width="14" height="10" rx="2" />
+              <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+            </svg>
           </div>
         </div>
       )}
@@ -2231,86 +2288,113 @@ export default function App() {
                 </button>
               </div>
             </div>
-            <div className="pp-top-bar">
-              <div className="pp-circulo-d overflow-hidden">
-                {paypalAvatar ? (
-                  <img src={paypalAvatar} alt="Perfil PayPal" className="h-full w-full object-cover" />
-                ) : (
-                  'D'
-                )}
-              </div>
-              <div className="pp-texto-titulo">PayPal</div>
-            </div>
-
-            <div className="soft-box">
-              <div className="mb-[15px] text-sm font-semibold text-[#111]">Pagar con</div>
-              <div className="flex items-start justify-between">
-                <div className="flex gap-2.5">
-                  <input
-                    type="radio"
-                    checked
-                    readOnly
-                    className="mt-[5px] h-[18px] w-[18px] cursor-pointer accent-[#0070ba]"
-                  />
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <img src="https://img.icons8.com/color/48/paypal.png" alt="PayPal" className="w-[30px]" />
-                      <span className="text-base font-medium text-[#111]">Saldo de PayPal</span>
-                    </div>
-                    <div
-                      id="saldo-disponible-texto"
-                      className={`ml-[38px] mt-1 text-[13px] text-[#555] ${
-                        strikethroughBalance ? 'line-through decoration-black decoration-2' : ''
-                      }`}
-                    >
-                      {formatSaldo(saldoPaypal)}
-                    </div>
-                  </div>
-                </div>
-                <div className="text-right">
-                  <div className="text-base font-semibold text-[#111]" id="pp-monto-box">
-                    {fmtMonto(selectedPkg.precio)}
-                  </div>
-                  <div className="text-xs text-[#555]">USD</div>
-                </div>
-              </div>
-              <div className="mt-[15px] border-t border-[#eee] pt-[15px]">
-                <a
-                  href="#agregar-tarjeta"
-                  onClick={(e) => e.preventDefault()}
-                  className="text-[15px] font-medium text-[#0070ba] no-underline"
-                >
-                  + Agregar tarjeta
-                </a>
-              </div>
-            </div>
-
-            <div className="soft-box mt-0 flex items-start justify-between">
-              <img width={32} height={32} src="https://img.icons8.com/windows/32/shopping-bag.png" alt="Carrito" />
-              <div className="text-right">
-                <div className="text-base font-bold text-[#111]" id="pp-monto-bag">
-                  {fmtMonto(selectedPkg.precio)}
-                </div>
-                <div className="mt-1 text-xs text-[#555]">Tipo de cambio de PayPal: 1 USD =</div>
-                <div className="text-xs text-[#555]">1US$</div>
-              </div>
-            </div>
-
-            <div className="mt-auto border-t border-[#e8e8e8] bg-[#f4f4f6] p-5 md:bg-[#f2f2f5] md:px-4 md:py-3.5">
-              <button
-                className="pp-btn-completar"
-                id="btn-completar"
-                type="button"
-                disabled={isCompletingPay}
-                onClick={handleCompletePayment}
+            {isPayPalLoading ? (
+              <div
+                className="flex flex-1 items-center justify-center bg-white py-24"
+                aria-label="Cargando PayPal"
               >
-                {isCompletingPay ? (
-                  <div className="spinner-btn" />
-                ) : (
-                  <span>Pagar</span>
-                )}
-              </button>
-            </div>
+                <div className="relative flex h-[96px] w-[96px] items-center justify-center">
+                  <div className="circulo-carga absolute inset-0 m-0 h-full w-full" />
+                  <svg
+                    width="38"
+                    height="38"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="#6b7280"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <rect x="5" y="11" width="14" height="10" rx="2" />
+                    <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                  </svg>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="pp-top-bar">
+                  <div className="pp-circulo-d overflow-hidden">
+                    {paypalAvatar ? (
+                      <img src={paypalAvatar} alt="Perfil PayPal" className="h-full w-full object-cover" />
+                    ) : (
+                      'D'
+                    )}
+                  </div>
+                  <div className="pp-texto-titulo">PayPal</div>
+                </div>
+
+                <div className="soft-box">
+                  <div className="mb-[15px] text-sm font-semibold text-[#111]">Pagar con</div>
+                  <div className="flex items-start justify-between">
+                    <div className="flex gap-2.5">
+                      <input
+                        type="radio"
+                        checked
+                        readOnly
+                        className="mt-[5px] h-[18px] w-[18px] cursor-pointer accent-[#0070ba]"
+                      />
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <img src="https://img.icons8.com/color/48/paypal.png" alt="PayPal" className="w-[30px]" />
+                          <span className="text-base font-medium text-[#111]">Saldo de PayPal</span>
+                        </div>
+                        <div
+                          id="saldo-disponible-texto"
+                          className={`ml-[38px] mt-1 font-['Inter'] text-[13px] text-[#555] ${
+                            strikethroughBalance ? 'line-through decoration-black decoration-2' : ''
+                          }`}
+                        >
+                          {formatSaldo(saldoPaypal)}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className="font-['Inter'] text-base font-semibold text-[#111]" id="pp-monto-box">
+                        {fmtMonto(selectedPkg.precio)}
+                      </div>
+                      <div className="text-xs text-[#555]">USD</div>
+                    </div>
+                  </div>
+                  <div className="mt-[15px] border-t border-[#eee] pt-[15px]">
+                    <a
+                      href="#agregar-tarjeta"
+                      onClick={(e) => e.preventDefault()}
+                      className="text-[15px] font-medium text-[#0070ba] no-underline"
+                    >
+                      + Agregar tarjeta
+                    </a>
+                  </div>
+                </div>
+
+                <div className="soft-box mt-0 flex items-start justify-between">
+                  <img width={32} height={32} src="https://img.icons8.com/windows/32/shopping-bag.png" alt="Carrito" />
+                  <div className="text-right">
+                    <div className="font-['Inter'] text-base font-bold text-[#111]" id="pp-monto-bag">
+                      {fmtMonto(selectedPkg.precio)}
+                    </div>
+                    <div className="mt-1 font-['Inter'] text-xs text-[#555]">Tipo de cambio de PayPal: 1 USD =</div>
+                    <div className="font-['Inter'] text-xs text-[#555]">1US$</div>
+                  </div>
+                </div>
+
+                <div className="mt-auto border-t border-[#e8e8e8] bg-[#f4f4f6] p-5 md:bg-[#f2f2f5] md:px-4 md:py-3.5">
+                  <button
+                    className="pp-btn-completar"
+                    id="btn-completar"
+                    type="button"
+                    disabled={isCompletingPay}
+                    onClick={handleCompletePayment}
+                  >
+                    {isCompletingPay ? (
+                      <div className="spinner-btn" />
+                    ) : (
+                      <span>Pagar</span>
+                    )}
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}
@@ -2318,7 +2402,7 @@ export default function App() {
       {screen === 'exito' && selectedPkg && (
         <div className="screen screen-exito" id="pantalla-exito">
           <div className="recibo-oficial bg-[#1b1b25]">
-            <div className="relative flex min-h-[250px] w-full flex-col items-center justify-center overflow-hidden bg-[#1e1e26] px-6 pb-9 pt-10 text-center md:min-h-[300px]">
+            <div className="relative flex min-h-[280px] w-full flex-col items-center justify-center overflow-hidden bg-[#1e1e26] px-6 pb-10 pt-11 text-center md:min-h-[330px]">
               <img
                 src="https://assets.garena.com/gop/mshop/www/live/assets/free-fire-0273c16e.jpg"
                 alt=""
@@ -2338,7 +2422,7 @@ export default function App() {
                 viewBox="0 0 90 90"
                 fill="none"
                 xmlns="http://www.w3.org/2000/svg"
-                className="mb-5 text-[80px]"
+                className="mb-5 text-[92px]"
               >
                 <path
                   d="M45 0C56.9774 0 67.8619 4.6794 75.925 12.3098L70.539 16.8614C63.792 10.734 54.832 7 45 7C24.0132 7 7 24.0132 7 45C7 65.9868 24.0132 83 45 83C65.9868 83 83 65.9868 83 45C83 38.173 81.1997 31.7666 78.0479 26.2294L82.8327 20.6244C87.3679 27.6487 90 36.017 90 45C90 69.8528 69.8528 90 45 90C20.1472 90 0 69.8528 0 45C0 20.1472 20.1472 0 45 0Z"
@@ -2441,42 +2525,42 @@ export default function App() {
               </div>
             </div>
 
-            <div className="mx-auto flex w-full max-w-[560px] flex-col bg-[#1b1b25] px-6 pb-10 pt-6">
+            <div className="mx-auto flex w-full max-w-[660px] flex-col bg-[#1b1b25] px-7 pb-12 pt-7">
               {isSpecialOffer ? (
-                <div className="flex w-full items-center justify-between gap-4 text-base text-[#d7d7df]">
+                <div className="flex w-full items-center justify-between gap-4 text-[17px] text-[#d7d7df]">
                   <span className="shrink-0">{isEN ? 'Total amount' : 'Monto total'}</span>
-                  <span id="exito-cant" className="text-right text-base font-semibold text-white">
+                  <span id="exito-cant" className="text-right text-[17px] font-semibold text-white">
                     {getPkgName(selectedPkg)}
                   </span>
                 </div>
               ) : (
                 <>
-                  <div className="flex w-full items-center justify-between text-base text-[#d7d7df]">
+                  <div className="flex w-full items-center justify-between text-[17px] text-[#d7d7df]">
                     <span>{isEN ? 'Total amount' : 'Monto total'}</span>
-                    <span className="flex items-center gap-1.5 font-['Inter'] text-base font-semibold tracking-normal text-gray-200">
+                    <span className="flex items-center gap-1.5 font-['Inter'] text-[17px] font-semibold tracking-normal text-gray-200">
                       <img src={URL_DIAMANTE} alt="Diamond" className="h-4 w-4 object-contain" />
                       <span id="exito-cant">{totalDiamantes.toLocaleString('en-US')}</span>
                     </span>
                   </div>
-                  <div className="mt-3.5 flex w-full flex-col gap-3 rounded-lg border border-[#2d2d3a] bg-[#24242f] px-4 py-3.5 text-sm">
+                  <div className="mt-4 flex w-full flex-col gap-3.5 rounded-lg border border-[#2d2d3a] bg-[#24242f] px-5 py-4 text-[15px]">
                     <div className="flex items-center justify-between text-[#c8c8d4]">
                       <span>{isEN ? 'Base Price' : 'Precio inicial'}</span>
                       <span className="flex items-center gap-1.5 font-['Inter'] font-semibold tracking-normal text-gray-200">
-                        <img src={URL_DIAMANTE} alt="Diamond" className="h-3.5 w-3.5 object-contain" />
+                        <img src={URL_DIAMANTE} alt="Diamond" className="h-4 w-4 object-contain" />
                         <span id="exito-cant-inicial">{selectedPkg.cant.toLocaleString('en-US')}</span>
                       </span>
                     </div>
                     <div className="flex items-center justify-between text-[#c8c8d4]">
                       <span>{isEN ? '+ General Bonus' : '+ Bonus General'}</span>
                       <span className="flex items-center gap-1.5 font-['Inter'] font-semibold tracking-normal text-gray-200">
-                        <img src={URL_DIAMANTE} alt="Diamond" className="h-3.5 w-3.5 object-contain" />
+                        <img src={URL_DIAMANTE} alt="Diamond" className="h-4 w-4 object-contain" />
                         <span id="exito-bonus">{bonus.toLocaleString('en-US')}</span>
                       </span>
                     </div>
                   </div>
                 </>
               )}
-              <div className="mt-6 flex w-full flex-col gap-5 text-[15px] text-[#c8c8d4]">
+              <div className="mt-7 flex w-full flex-col gap-5 text-[16px] text-[#c8c8d4]">
                 <div className="flex items-center justify-between">
                   <span>{isEN ? 'Price' : 'Precio'}</span>
                   <span id="exito-precio" className="font-['Inter'] font-semibold tracking-normal text-gray-200">
@@ -2504,7 +2588,7 @@ export default function App() {
                 id="btn-volver-inicio"
                 type="button"
                 onClick={handleReturnHome}
-                className="mt-10 w-full cursor-pointer rounded-md bg-[#ea3e33] py-3.5 text-sm font-bold text-white transition-colors hover:bg-[#d6342a] active:scale-[0.99]"
+                className="mt-10 w-full cursor-pointer rounded-md bg-[#ea3e33] py-4 text-[15px] font-bold text-white transition-colors hover:bg-[#d6342a] active:scale-[0.99]"
               >
                 {isEN ? 'Back to Home' : 'Volver a Página de Inicio'}
               </button>
@@ -2624,7 +2708,7 @@ export default function App() {
                     value={playerId}
                     onChange={handlePlayerIdChange}
                     onPaste={handlePlayerIdPaste}
-                    className={`h-[46px] w-full rounded-md border bg-[#353542] px-4 pr-11 text-[16px] font-medium tracking-[0.015em] text-[#d7d7d9] placeholder:font-normal placeholder:text-[#9c9ca6] outline-none ${
+                    className={`h-[46px] w-full rounded-md border bg-[#353542] px-4 pr-11 font-['Inter'] text-[16px] font-medium tracking-[0.015em] text-[#d7d7d9] placeholder:font-['Plus_Jakarta_Sans'] placeholder:font-normal placeholder:text-[#9c9ca6] outline-none ${
                       estadoMsg?.type === 'invalido' ? 'border-[#e4372e]' : 'border-[#3f3f4e]'
                     }`}
                   />

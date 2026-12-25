@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 export interface BannerSlide {
   id: string;
@@ -14,8 +14,9 @@ interface BannerCarouselProps {
   onChangeIdx: (idx: number) => void;
 }
 
-const SLIDE_DURATION_MS = 420;
+const SLIDE_DURATION_MS = 450;
 const AUTO_ADVANCE_MS = 5000;
+const SLIDE_EASING = 'cubic-bezier(0.25, 1, 0.5, 1)';
 
 export default function BannerCarousel({
   slides,
@@ -24,63 +25,90 @@ export default function BannerCarousel({
 }: BannerCarouselProps) {
   const total = slides.length;
   const safeIdx = total > 0 ? ((activeIdx % total) + total) % total : 0;
+  const slidesSignature = useMemo(() => slides.map((s) => s.id).join('|'), [slides]);
 
   const [hovered, setHovered] = useState(false);
-  const [slideOffset, setSlideOffset] = useState<-1 | 0 | 1>(0);
-  const [animateTrack, setAnimateTrack] = useState(false);
+  const [virtualIdx, setVirtualIdx] = useState(safeIdx);
+  const [animateTrack, setAnimateTrack] = useState(true);
+  const prevSignatureRef = useRef(slidesSignature);
   const isAnimatingRef = useRef(false);
-  const timerRef = useRef<number | null>(null);
+  const unlockTimerRef = useRef<number | null>(null);
 
-  const clearPendingTimer = () => {
-    if (timerRef.current !== null) {
-      window.clearTimeout(timerRef.current);
-      timerRef.current = null;
+  const mod = useCallback((n: number, m: number) => ((n % m) + m) % m, []);
+
+  // Reset cleanly without animating if slide set changes (e.g. region switch)
+  useEffect(() => {
+    if (prevSignatureRef.current !== slidesSignature) {
+      prevSignatureRef.current = slidesSignature;
+      setAnimateTrack(false);
+      setVirtualIdx(safeIdx);
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
+          setAnimateTrack(true);
+        });
+      });
     }
-  };
+  }, [slidesSignature, safeIdx]);
+
+  // Keep virtualIdx aligned if parent explicitly jumps activeIdx
+  useEffect(() => {
+    if (total === 0) return;
+    setVirtualIdx((prev) => {
+      if (mod(prev, total) === safeIdx) return prev;
+      let delta = safeIdx - mod(prev, total);
+      if (delta > total / 2) delta -= total;
+      if (delta < -total / 2) delta += total;
+      return prev + delta;
+    });
+  }, [safeIdx, total, mod]);
 
   useEffect(() => {
-    return () => clearPendingTimer();
+    return () => {
+      if (unlockTimerRef.current !== null) {
+        window.clearTimeout(unlockTimerRef.current);
+      }
+    };
   }, []);
 
-  const stepCarousel = useCallback(
-    (dir: 1 | -1) => {
-      if (total <= 1 || isAnimatingRef.current) return;
+  const stepBy = useCallback(
+    (delta: number) => {
+      if (total <= 1 || delta === 0 || isAnimatingRef.current) return;
       isAnimatingRef.current = true;
       setAnimateTrack(true);
-      setSlideOffset(dir === 1 ? -1 : 1);
-
-      clearPendingTimer();
-      timerRef.current = window.setTimeout(() => {
-        const nextIndex = (safeIdx + dir + total) % total;
-        setAnimateTrack(false);
-        setSlideOffset(0);
-        onChangeIdx(nextIndex);
-        // Allow next animation on the following frame after snapping cleanly back to 0
-        window.requestAnimationFrame(() => {
-          isAnimatingRef.current = false;
-        });
-      }, SLIDE_DURATION_MS);
+      setVirtualIdx((prev) => {
+        const nextVirtual = prev + delta;
+        onChangeIdx(mod(nextVirtual, total));
+        return nextVirtual;
+      });
+      if (unlockTimerRef.current !== null) {
+        window.clearTimeout(unlockTimerRef.current);
+      }
+      unlockTimerRef.current = window.setTimeout(() => {
+        unlockTimerRef.current = null;
+        isAnimatingRef.current = false;
+      }, SLIDE_DURATION_MS + 30);
     },
-    [onChangeIdx, safeIdx, total]
+    [total, onChangeIdx, mod]
   );
 
   // Auto-advance infinitely while not hovered
   useEffect(() => {
     if (total <= 1 || hovered) return;
     const interval = window.setInterval(() => {
-      stepCarousel(1);
+      stepBy(1);
     }, AUTO_ADVANCE_MS);
     return () => window.clearInterval(interval);
-  }, [total, hovered, stepCarousel]);
+  }, [total, hovered, stepBy]);
 
   if (total === 0) return null;
 
-  const getSlideAt = (relativeOffset: number) => {
-    const idx = ((safeIdx + relativeOffset) % total + total) % total;
-    return slides[idx];
-  };
-
-  const slots = [-2, -1, 0, 1, 2] as const;
+  const slotIndices = [
+    virtualIdx - 2,
+    virtualIdx - 1,
+    virtualIdx,
+    virtualIdx + 1,
+    virtualIdx + 2,
+  ];
 
   return (
     <div
@@ -88,56 +116,56 @@ export default function BannerCarousel({
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
     >
-      {/* Centered reference frame: exact width of the main active banner */}
-      <div className="relative mx-auto w-full aspect-[900/340] [--slide-gap:0px] md:w-[70vw] md:max-w-[920px] md:[--slide-gap:16px]">
-        {/* Sliding 5-slot infinite track */}
+      {/* Centered reference frame matching active banner proportions */}
+      <div className="relative mx-auto w-full aspect-[900/340] [--slide-gap:0px] md:w-[50.577%] md:min-w-[520px] md:max-w-[780px] md:[--slide-gap:18px]">
+        {/* Sliding track using monotonic virtualIdx so images never swap src or snap back */}
         <div
-          className="relative h-full w-full"
+          className="relative h-full w-full will-change-transform"
           style={{
-            transform: `translateX(calc(${slideOffset} * (100% + var(--slide-gap))))`,
+            transform: `translate3d(calc(${-virtualIdx} * (100% + var(--slide-gap))), 0, 0)`,
             transition: animateTrack
-              ? `transform ${SLIDE_DURATION_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`
+              ? `transform ${SLIDE_DURATION_MS}ms ${SLIDE_EASING}`
               : 'none',
           }}
         >
-          {slots.map((rel) => {
-            const slide = getSlideAt(rel);
-            const targetRel = rel + slideOffset;
-            const isCenterNow = targetRel === 0;
-            const isClickableSide = rel === -1 || rel === 1;
+          {slotIndices.map((slotIdx) => {
+            const slide = slides[mod(slotIdx, total)];
+            const rel = slotIdx - virtualIdx;
+            const isCenter = rel === 0;
+            const isSide = rel === -1 || rel === 1;
 
             const content = (
               <img
-                fetchPriority={rel === 0 ? 'high' : 'auto'}
+                fetchPriority={isCenter ? 'high' : 'auto'}
                 src={slide.src}
                 alt={slide.alt}
                 draggable={false}
-                className="pointer-events-none block h-full w-full select-none object-cover md:rounded-xl"
+                className={`pointer-events-none block h-full w-full select-none object-cover will-change-transform md:rounded-xl ${
+                  isCenter ? 'md:scale-100' : 'md:scale-[0.942]'
+                }`}
+                style={{
+                  transition: animateTrack
+                    ? `transform ${SLIDE_DURATION_MS}ms ${SLIDE_EASING}`
+                    : 'none',
+                }}
               />
             );
 
             return (
               <div
-                key={`slot-${rel}`}
+                key={slotIdx}
                 className={`absolute top-0 h-full w-full overflow-hidden md:rounded-xl ${
-                  animateTrack ? 'transition-opacity duration-[420ms] ease-out' : ''
-                } ${
-                  isCenterNow
-                    ? 'opacity-100 z-[2]'
-                    : 'opacity-40 z-[1] hover:opacity-55'
-                } ${isClickableSide ? 'cursor-pointer' : ''}`}
+                  isCenter ? 'z-[2] opacity-100' : 'z-[1] opacity-45 hover:opacity-60'
+                } ${isSide ? 'cursor-pointer' : ''}`}
                 style={{
-                  left: `calc(${rel} * (100% + var(--slide-gap)))`,
+                  left: `calc(${slotIdx} * (100% + var(--slide-gap)))`,
+                  transition: animateTrack
+                    ? `opacity ${SLIDE_DURATION_MS}ms ${SLIDE_EASING}`
+                    : 'none',
                 }}
-                onClick={
-                  rel === -1
-                    ? () => stepCarousel(-1)
-                    : rel === 1
-                      ? () => stepCarousel(1)
-                      : undefined
-                }
+                onClick={isSide ? () => stepBy(rel) : undefined}
               >
-                {rel === 0 && slide.href ? (
+                {isCenter && slide.href ? (
                   <a
                     href={slide.href}
                     target={slide.external ? '_blank' : undefined}
@@ -154,16 +182,18 @@ export default function BannerCarousel({
           })}
         </div>
 
-        {/* Pagination dots anchored inside bottom center of the active banner */}
+        {/* Pagination dots inside bottom center of the active banner */}
         <div className="pointer-events-auto absolute bottom-2.5 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2">
           {slides.map((s, idx) => (
             <button
               key={s.id}
               type="button"
               onClick={() => {
-                if (!isAnimatingRef.current && idx !== safeIdx) {
-                  onChangeIdx(idx);
-                }
+                if (isAnimatingRef.current || idx === safeIdx) return;
+                let delta = idx - safeIdx;
+                if (delta > total / 2) delta -= total;
+                if (delta < -total / 2) delta += total;
+                stepBy(delta);
               }}
               aria-label={`Banner ${idx + 1}`}
               className={`h-2 w-2 cursor-pointer rounded-full border-0 p-0 transition-all ${
@@ -172,51 +202,61 @@ export default function BannerCarousel({
             />
           ))}
         </div>
+
+        {/* Left arrow spaced cleanly outside the center banner edge */}
+        {total > 1 && (
+          <button
+            type="button"
+            onClick={() => stepBy(-1)}
+            aria-label="Banner anterior"
+            className="absolute left-2 top-1/2 z-20 flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-black/75 text-white shadow-lg backdrop-blur-[2px] transition-all duration-200 hover:scale-105 hover:bg-black/90 md:-left-[64px] md:h-10 md:w-10 md:opacity-0 md:group-hover:opacity-100 max-md:opacity-75"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="h-5 w-5 -translate-x-[1px]"
+            >
+              <path d="M15 18l-6-6 6-6" />
+            </svg>
+          </button>
+        )}
+
+        {/* Right arrow spaced cleanly outside the center banner edge */}
+        {total > 1 && (
+          <button
+            type="button"
+            onClick={() => stepBy(1)}
+            aria-label="Siguiente banner"
+            className="absolute right-2 top-1/2 z-20 flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-black/75 text-white shadow-lg backdrop-blur-[2px] transition-all duration-200 hover:scale-105 hover:bg-black/90 md:-right-[64px] md:h-10 md:w-10 md:opacity-0 md:group-hover:opacity-100 max-md:opacity-75"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="h-5 w-5 translate-x-[1px]"
+            >
+              <path d="M9 18l6-6-6-6" />
+            </svg>
+          </button>
+        )}
       </div>
 
-      {/* Hover-revealed Left Arrow */}
-      {total > 1 && (
-        <button
-          type="button"
-          onClick={() => stepCarousel(-1)}
-          aria-label="Banner anterior"
-          className="absolute left-3 top-1/2 z-20 flex h-10 w-10 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-white/10 bg-black/60 text-white shadow-lg backdrop-blur-[2px] transition-all duration-200 hover:scale-105 hover:bg-black/85 md:left-[6%] md:h-11 md:w-11 md:opacity-0 md:group-hover:opacity-100 max-md:opacity-75"
-        >
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className="h-5 w-5 -translate-x-[1px]"
-          >
-            <path d="M15 18l-6-6 6-6" />
-          </svg>
-        </button>
-      )}
-
-      {/* Hover-revealed Right Arrow */}
-      {total > 1 && (
-        <button
-          type="button"
-          onClick={() => stepCarousel(1)}
-          aria-label="Siguiente banner"
-          className="absolute right-3 top-1/2 z-20 flex h-10 w-10 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-white/10 bg-black/60 text-white shadow-lg backdrop-blur-[2px] transition-all duration-200 hover:scale-105 hover:bg-black/85 md:right-[6%] md:h-11 md:w-11 md:opacity-0 md:group-hover:opacity-100 max-md:opacity-75"
-        >
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className="h-5 w-5 translate-x-[1px]"
-          >
-            <path d="M9 18l6-6-6-6" />
-          </svg>
-        </button>
-      )}
+      {/* Smooth dark fade vignettes on outer left & right edges */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-y-0 left-0 z-[5] hidden w-[14%] bg-gradient-to-r from-[#1b1b25] via-[#1b1b25]/55 to-transparent md:block"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-y-0 right-0 z-[5] hidden w-[14%] bg-gradient-to-l from-[#1b1b25] via-[#1b1b25]/55 to-transparent md:block"
+      />
     </div>
   );
 }

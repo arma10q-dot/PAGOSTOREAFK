@@ -384,6 +384,7 @@ export default function AccountAccessModal({
   const [expandedDevicesUid, setExpandedDevicesUid] = useState<string | null>(null);
   const [userDevicesMap, setUserDevicesMap] = useState<Record<string, DeviceRecord[]>>({});
   const [userDevicesLoadingUid, setUserDevicesLoadingUid] = useState<string | null>(null);
+  const [userOnlineMap, setUserOnlineMap] = useState<Record<string, boolean>>({});
 
   const [panelError, setPanelError] = useState<string | null>(null);
   const [panelSuccess, setPanelSuccess] = useState<string | null>(null);
@@ -487,6 +488,46 @@ export default function AccountAccessModal({
     }
   };
 
+  const refreshUsersOnlineStatus = async (list: UserProfile[]) => {
+    if (!isAdmin || list.length === 0) return;
+    const now = Date.now();
+    const ONLINE_WINDOW_MS = 90000;
+    const entries = await Promise.allSettled(
+      list.map(async (u) => {
+        if (user && u.uid === user.uid) {
+          return [u.uid, true] as const;
+        }
+        const q = query(
+          collection(db, 'users', u.uid, 'devices'),
+          orderBy('lastSeenAt', 'desc'),
+          limit(1)
+        );
+        const snap = await getDocs(q);
+        if (snap.empty) {
+          return [u.uid, false] as const;
+        }
+        const dev = snap.docs[0].data() as DeviceRecord;
+        const lastSeenMs =
+          dev.lastSeenAt && typeof dev.lastSeenAt.toMillis === 'function'
+            ? dev.lastSeenAt.toMillis()
+            : dev.lastSeenAt && typeof dev.lastSeenAt.toDate === 'function'
+              ? dev.lastSeenAt.toDate().getTime()
+              : 0;
+        return [u.uid, lastSeenMs > 0 && now - lastSeenMs <= ONLINE_WINDOW_MS] as const;
+      })
+    );
+    setUserOnlineMap((prev) => {
+      const next = { ...prev };
+      for (const result of entries) {
+        if (result.status === 'fulfilled') {
+          const [uid, online] = result.value;
+          next[uid] = online;
+        }
+      }
+      return next;
+    });
+  };
+
   const refreshUsersList = async () => {
     if (!isAdmin) return;
     setUsersLoading(true);
@@ -500,6 +541,7 @@ export default function AccountAccessModal({
         return (a.email || '').localeCompare(b.email || '');
       });
       setUsersList(list);
+      void refreshUsersOnlineStatus(list);
     } catch (err) {
       try {
         handleFirestoreError(err, OperationType.LIST, 'users');
@@ -524,6 +566,14 @@ export default function AccountAccessModal({
       void refreshOwnQueries();
     }
   }, [open, user?.uid, isAdmin, adminTab]);
+
+  useEffect(() => {
+    if (!open || !isAdmin || adminTab !== 'usuarios' || usersList.length === 0) return;
+    const timer = window.setInterval(() => {
+      void refreshUsersOnlineStatus(usersList);
+    }, 30000);
+    return () => window.clearInterval(timer);
+  }, [open, isAdmin, adminTab, usersList]);
 
   const ownAccessCode = user ? profile?.accessCode || generateAccessCode(user.uid) : '';
   const todayIdx = useMemo(() => getWeekdayIndex(new Date(nowMs)), [nowMs]);
@@ -1242,7 +1292,7 @@ export default function AccountAccessModal({
                       <span className="text-[10px] font-bold uppercase tracking-wider text-[#38bdf8]">
                         Divisa
                       </span>
-                      <span className="font-['Inter'] text-xs font-bold text-white">USD</span>
+                      <span className="text-xs font-bold text-white">USD</span>
                     </div>
                   </div>
 
@@ -1786,6 +1836,23 @@ export default function AccountAccessModal({
                           <div className="flex flex-wrap items-start justify-between gap-2">
                             <div className="min-w-0">
                               <div className="flex items-center gap-2">
+                                <span
+                                  className={
+                                    userOnlineMap[u.uid] || (user && u.uid === user.uid)
+                                      ? 'dot-parpadeo-1s h-2.5 w-2.5 shrink-0 rounded-full bg-[#22c55e] shadow-[0_0_8px_#22c55e]'
+                                      : 'h-2.5 w-2.5 shrink-0 rounded-full bg-[#64748b]'
+                                  }
+                                  title={
+                                    userOnlineMap[u.uid] || (user && u.uid === user.uid)
+                                      ? 'En línea'
+                                      : 'Desconectado'
+                                  }
+                                  aria-label={
+                                    userOnlineMap[u.uid] || (user && u.uid === user.uid)
+                                      ? 'En línea'
+                                      : 'Desconectado'
+                                  }
+                                />
                                 <span className="truncate text-sm font-semibold text-white">
                                   {u.displayName || 'Sin nombre'}
                                 </span>
@@ -1840,7 +1907,7 @@ export default function AccountAccessModal({
                                     type="button"
                                     disabled={isBusy}
                                     onClick={() => void handleAddDuration(u, preset.ms, preset.label)}
-                                    className="cursor-pointer rounded-md border border-[#28344a] bg-[#161f31] px-2.5 py-1 font-['Inter'] text-[11px] font-semibold text-white transition-colors hover:border-[#38bdf8] hover:bg-[#1e293b] disabled:opacity-50"
+                                    className="cursor-pointer rounded-md border border-[#28344a] bg-[#161f31] px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:border-[#38bdf8] hover:bg-[#1e293b] disabled:opacity-50"
                                   >
                                     {preset.label}
                                   </button>
@@ -1858,7 +1925,7 @@ export default function AccountAccessModal({
                                       [u.uid]: e.target.value.replace(/\D/g, ''),
                                     }))
                                   }
-                                  className="h-8 min-w-[72px] flex-1 rounded-md border border-[#28344a] bg-[#0c121e] px-2.5 font-['Inter'] text-xs text-white placeholder:text-[#64748b] outline-none focus:border-[#38bdf8]"
+                                  className="h-8 min-w-[72px] flex-1 rounded-md border border-[#28344a] bg-[#0c121e] px-2.5 text-xs text-white placeholder:text-[#64748b] outline-none focus:border-[#38bdf8]"
                                 />
                                 <select
                                   value={uUnit}
