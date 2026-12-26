@@ -170,19 +170,29 @@ export default function TopupEventSection({
     <div className="mb-7 flex flex-col gap-4">
       {/* Free Luck Ticket Card */}
       <div className="relative w-full overflow-hidden rounded-[8px] border border-[#32323d] bg-gradient-to-r from-[#2c2c38] via-[#262631] to-[#2e2e3b] px-5 py-4 md:w-[calc(50%-8px)]">
-        {/* Subtle stylized F watermark */}
+        {/* Stylized F watermark matching Pagostore with serrated left teeth */}
         <svg
           aria-hidden="true"
-          viewBox="0 0 180 120"
-          className="pointer-events-none absolute right-[70px] top-1/2 h-[120%] w-auto -translate-y-1/2 opacity-[0.08]"
+          viewBox="0 0 210 122"
+          className="pointer-events-none absolute right-[28px] top-0 h-full w-auto opacity-[0.16]"
           fill="none"
         >
+          {/* Outer serrated frame + double-line top bar */}
           <path
-            d="M42 12H165L152 38H74L68 52H138L126 76H62L46 112H14L42 12Z"
-            stroke="#ffffff"
-            strokeWidth="2.5"
+            d="M12 124 L37 107 L19 105 L43 87 L24 85 L48 67 L29 65 L53 47 L38 45 L44 19 Q46 11 55 11 L166 11 L153 24 L74 24 Q65 24 62 33 L42 124"
+            stroke="#d4d4df"
+            strokeWidth="2.1"
+            strokeLinecap="round"
+            strokeLinejoin="round"
           />
-          <path d="M18 32H34M12 52H28M6 72H22" stroke="#ffffff" strokeWidth="2" />
+          {/* Inner parallel F with rounded inner notch */}
+          <path
+            d="M52 124 L72 41 Q75 31 85 31 L194 31 L170 61 L107 61 Q96 61 94 69 Q92 77 103 77 L172 77 L151 103 L85 103 L80 124"
+            stroke="#d4d4df"
+            strokeWidth="2.1"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
         </svg>
 
         <div className="relative z-10 flex items-center justify-between gap-4">

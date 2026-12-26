@@ -320,6 +320,8 @@ export default function App() {
   });
 
   const [activeTab, setActiveTab] = useState<'compra' | 'canjear'>('compra');
+  const [redeemCode, setRedeemCode] = useState('');
+  const [redeemFeedback, setRedeemFeedback] = useState<string | null>(null);
   const [selectedPkg, setSelectedPkg] = useState<PackageItem | null>(DIAMOND_PACKAGES[0]);
   const [topupEventById, setTopupEventById] = useState<TopupEventProgressMap>(() => {
     try {
@@ -1658,98 +1660,231 @@ export default function App() {
                 </button>
               </div>
 
-              <div className="packages-grid">
-                {DIAMOND_PACKAGES.map((pkg) => (
-                  <button
-                    key={pkg.id}
-                    type="button"
-                    className={`package-btn ${selectedPkg?.id === pkg.id ? 'selected' : ''}`}
-                    onClick={() => handleSelectPackage(pkg)}
-                  >
-                    <div className="paquete-inner">
-                      <div className="paquete-inner-flex">
-                        <img className="diamante-img" src={URL_DIAMANTE} alt="Diamond" />
-                        <span className="cantidad font-['Inter'] font-semibold tracking-normal text-gray-200">{pkg.cant.toLocaleString('en-US')}</span>
-                      </div>
-                    </div>
-                  </button>
-                ))}
-              </div>
+              {activeTab === 'compra' ? (
+                <>
+                  <div className="packages-grid">
+                    {DIAMOND_PACKAGES.map((pkg) => (
+                      <button
+                        key={pkg.id}
+                        type="button"
+                        className={`package-btn ${selectedPkg?.id === pkg.id ? 'selected' : ''}`}
+                        onClick={() => handleSelectPackage(pkg)}
+                      >
+                        <div className="paquete-inner">
+                          <div className="paquete-inner-flex">
+                            <img className="diamante-img" src={URL_DIAMANTE} alt="Diamond" />
+                            <span className="cantidad font-['Inter'] font-semibold tracking-normal text-gray-200">{pkg.cant.toLocaleString('en-US')}</span>
+                          </div>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
 
-              <div className="mb-3 mt-8 text-lg/none font-semibold text-text-title md:text-xl/none">
-                {isEN ? 'Special Deals' : 'Ofertas especiales'}
-              </div>
-              <div className="mb-8 grid grid-cols-2 gap-2.5 md:grid-cols-4 md:gap-4">
-                {SPECIAL_OFFERS.map((offer) => (
-                  <button
-                    key={offer.id}
-                    type="button"
-                    className={`package-btn relative w-full ${selectedPkg?.id === offer.id ? 'selected' : ''}`}
-                    onClick={() => handleSelectPackage(offer)}
-                  >
-                    <div className="group peer relative flex h-full cursor-pointer flex-col items-center rounded-md bg-bg-unselected p-1.5 pb-2 outline outline-1 -outline-offset-1 outline-box-border transition-all">
-                      <div className="relative mb-2 w-full overflow-hidden pt-[56.25%]">
+                  <div className="mb-3 mt-8 text-lg/none font-semibold text-text-title md:text-xl/none">
+                    {isEN ? 'Special Deals' : 'Ofertas especiales'}
+                  </div>
+                  <div className="mb-8 grid grid-cols-2 gap-2.5 md:grid-cols-4 md:gap-4">
+                    {SPECIAL_OFFERS.map((offer) => (
+                      <button
+                        key={offer.id}
+                        type="button"
+                        className={`package-btn relative w-full ${selectedPkg?.id === offer.id ? 'selected' : ''}`}
+                        onClick={() => handleSelectPackage(offer)}
+                      >
+                        <div className="group peer relative flex h-full cursor-pointer flex-col items-center rounded-md bg-bg-unselected p-1.5 pb-2 outline outline-1 -outline-offset-1 outline-box-border transition-all">
+                          <div className="relative mb-2 w-full overflow-hidden pt-[56.25%]">
+                            <img
+                              className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+                              src={offer.img}
+                              alt={getPkgName(offer)}
+                            />
+                          </div>
+                          <div className="flex w-full items-center justify-center gap-1 px-1">
+                            <div className="line-clamp-2 text-center text-sm/[18px] font-semibold">
+                              {getPkgName(offer)}
+                            </div>
+                            <div className="flex text-[#e53e3e]">
+                              <span
+                                role="button"
+                                tabIndex={0}
+                                aria-label={`Información de ${offer.nombre}`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setOfferInfoModal(offer);
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' || e.key === ' ') {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    setOfferInfoModal(offer);
+                                  }
+                                }}
+                                className="relative flex cursor-pointer transition-opacity hover:opacity-80"
+                              >
+                                <svg
+                                  width="1em"
+                                  height="1em"
+                                  viewBox="0 0 80 80"
+                                  fill="none"
+                                  xmlns="http://www.w3.org/2000/svg"
+                                  className="relative z-[1] shrink-0 text-sm/none"
+                                >
+                                  <path
+                                    d="M44 26C44 23.7909 42.2091 22 40 22C37.7909 22 36 23.7909 36 26C36 28.2091 37.7909 30 40 30C42.2091 30 44 28.2091 44 26Z"
+                                    fill="currentColor"
+                                  />
+                                  <path
+                                    d="M43 54C43 55.6569 41.6569 57 40 57C38.3431 57 37 55.6569 37 54V37C37 35.3431 38.3431 34 40 34C41.6569 34 43 35.3431 43 37V54Z"
+                                    fill="currentColor"
+                                  />
+                                  <path
+                                    fillRule="evenodd"
+                                    clipRule="evenodd"
+                                    d="M5 25C5 13.9543 13.9543 5 25 5H55C66.0457 5 75 13.9543 75 25V55C75 66.0457 66.0457 75 55 75H25C13.9543 75 5 66.0457 5 55V25ZM25 11H55C62.732 11 69 17.268 69 25V55C69 62.732 62.732 69 55 69H25C17.268 69 11 62.732 11 55V25C11 17.268 17.268 11 25 11Z"
+                                    fill="currentColor"
+                                  />
+                                </svg>
+                                <span className="absolute inset-0 -m-1.5" />
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <div className="relative rounded-md border border-[#343440] bg-[#1e1e28] px-5 py-6 md:px-7 md:py-7">
+                  {/* PROMO tag */}
+                  <div className="absolute right-2.5 top-2.5 overflow-hidden rounded-[3px]">
+                    <div className="flex text-2xs/none font-bold uppercase">
+                      <div className="flex items-center gap-1 bg-bg-tag-promo p-0.5 pe-1.5 text-white">
                         <img
-                          className="pointer-events-none absolute inset-0 h-full w-full object-cover"
-                          src={offer.img}
-                          alt={getPkgName(offer)}
+                          className="h-3 w-3 rounded-sm bg-white object-contain p-0.5"
+                          src={URL_DIAMANTE}
+                          alt="Promo"
                         />
-                      </div>
-                      <div className="flex w-full items-center justify-center gap-1 px-1">
-                        <div className="line-clamp-2 text-center text-sm/[18px] font-semibold">
-                          {getPkgName(offer)}
-                        </div>
-                        <div className="flex text-[#e53e3e]">
-                          <span
-                            role="button"
-                            tabIndex={0}
-                            aria-label={`Información de ${offer.nombre}`}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setOfferInfoModal(offer);
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' || e.key === ' ') {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                setOfferInfoModal(offer);
-                              }
-                            }}
-                            className="relative flex cursor-pointer transition-opacity hover:opacity-80"
-                          >
-                            <svg
-                              width="1em"
-                              height="1em"
-                              viewBox="0 0 80 80"
-                              fill="none"
-                              xmlns="http://www.w3.org/2000/svg"
-                              className="relative z-[1] shrink-0 text-sm/none"
-                            >
-                              <path
-                                d="M44 26C44 23.7909 42.2091 22 40 22C37.7909 22 36 23.7909 36 26C36 28.2091 37.7909 30 40 30C42.2091 30 44 28.2091 44 26Z"
-                                fill="currentColor"
-                              />
-                              <path
-                                d="M43 54C43 55.6569 41.6569 57 40 57C38.3431 57 37 55.6569 37 54V37C37 35.3431 38.3431 34 40 34C41.6569 34 43 35.3431 43 37V54Z"
-                                fill="currentColor"
-                              />
-                              <path
-                                fillRule="evenodd"
-                                clipRule="evenodd"
-                                d="M5 25C5 13.9543 13.9543 5 25 5H55C66.0457 5 75 13.9543 75 25V55C75 66.0457 66.0457 75 55 75H25C13.9543 75 5 66.0457 5 55V25ZM25 11H55C62.732 11 69 17.268 69 25V55C69 62.732 62.732 69 55 69H25C17.268 69 11 62.732 11 55V25C11 17.268 17.268 11 25 11Z"
-                                fill="currentColor"
-                              />
-                            </svg>
-                            <span className="absolute inset-0 -m-1.5" />
-                          </span>
-                        </div>
+                        PROMO
                       </div>
                     </div>
-                  </button>
-                ))}
-              </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-8 md:grid-cols-2 md:gap-10">
+                    {/* Left column: Garena voucher card + login or code input */}
+                    <div className="flex flex-col">
+                      <div className="flex items-center gap-3">
+                        <div className="flex h-[44px] w-[44px] shrink-0 items-center justify-center overflow-hidden rounded-md bg-white md:h-[52px] md:w-[52px]">
+                          <img
+                            className="h-[40px] w-[40px] object-contain md:h-[48px] md:w-[48px]"
+                            src="https://cdn-gop.garenanow.com/webmain/static/payment_center/co/menu/co_gppc_mb_v1.png"
+                            alt="Cartão pré-pago Garena"
+                          />
+                        </div>
+                        <span className="text-[15px] font-semibold text-white md:text-[16px]">
+                          Cartão pré-pago Garena
+                        </span>
+                      </div>
+
+                      <div className="mt-2.5 text-[12.5px] text-[#9c9ca6]">
+                        Resgatar o código do seu voucher
+                      </div>
+
+                      {!idValido ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setHistoryOpen(false);
+                            setShowLoginModal(true);
+                          }}
+                          className="mt-5 h-[44px] w-full cursor-pointer rounded-md border-none bg-[#e53e3e] text-[15px] font-bold text-white transition-colors hover:bg-[#c53030]"
+                        >
+                          {isEN ? 'Log In' : 'Iniciar Sesión'}
+                        </button>
+                      ) : (
+                        <div className="mt-5">
+                          <label
+                            htmlFor="redeem-voucher-input"
+                            className="mb-2 block text-[14px] font-semibold text-white"
+                          >
+                            {isEN ? 'Enter the code to get started' : 'Ingresa el código para empezar'}
+                          </label>
+                          <input
+                            id="redeem-voucher-input"
+                            type="text"
+                            autoComplete="off"
+                            value={redeemCode}
+                            onChange={(e) => {
+                              setRedeemCode(e.target.value);
+                              if (redeemFeedback) setRedeemFeedback(null);
+                            }}
+                            placeholder={isEN ? 'Digital code or pin' : 'Código o pin digital'}
+                            className="h-[44px] w-full rounded-md border border-[#3f3f4e] bg-[#2e2e3a] px-3.5 font-['Inter'] text-[14px] text-white placeholder:font-['Plus_Jakarta_Sans'] placeholder:text-[#868694] outline-none transition-colors focus:border-[#5b5b6d]"
+                          />
+                          {redeemFeedback && (
+                            <p className="mt-2 text-[12.5px] font-medium text-[#ff6b77]">
+                              {redeemFeedback}
+                            </p>
+                          )}
+                          <button
+                            type="button"
+                            disabled={!redeemCode.trim()}
+                            onClick={() => {
+                              if (!redeemCode.trim()) return;
+                              setRedeemFeedback(
+                                isEN
+                                  ? 'Invalid or already redeemed voucher code.'
+                                  : 'Código o pin digital inválido o ya canjeado.'
+                              );
+                            }}
+                            className={`mt-5 h-[44px] w-full rounded-md border-none text-[15px] font-bold transition-colors ${
+                              redeemCode.trim()
+                                ? 'cursor-pointer bg-[#e53e3e] text-white hover:bg-[#c53030]'
+                                : 'cursor-not-allowed bg-[#6d2d30] text-[#b4898b]'
+                            }`}
+                          >
+                            {isEN ? 'Confirm' : 'Confirmar'}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Right column: Diamond denominations & bonus list */}
+                    <div className="flex flex-col gap-8 md:gap-9 md:pt-7 md:pb-4 md:pr-6">
+                      {DIAMOND_PACKAGES.map((pkg) => {
+                        const redeemBonus = Math.round(pkg.cant * 0.05);
+                        return (
+                          <div
+                            key={`redeem-${pkg.id}`}
+                            className="flex items-center justify-between gap-4"
+                          >
+                            <div className="flex items-center gap-4">
+                              <img
+                                src={URL_DIAMANTE}
+                                alt="Diamond"
+                                className="h-7 w-7 shrink-0 object-contain"
+                              />
+                              <div className="flex flex-col gap-1">
+                                <span className="font-['Inter'] text-[15px] font-semibold leading-snug text-white">
+                                  {pkg.cant.toLocaleString('en-US')} Diamond
+                                </span>
+                                <span className="font-['Inter'] text-[13px] font-semibold leading-snug text-[#ff7a00]">
+                                  + Bonus General {redeemBonus.toLocaleString('en-US')}
+                                </span>
+                              </div>
+                            </div>
+                            <span className="shrink-0 font-['Inter'] text-[14px] font-semibold text-white">
+                              US$ {pkg.precio.toFixed(2)}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
 
+            {activeTab === 'compra' && (
             <div className="paso pb-10">
               <div className="flex flex-col" role="radiogroup">
                 <div
@@ -1843,10 +1978,11 @@ export default function App() {
                 </div>
               </div>
             </div>
+            )}
           </div>
           </div>
 
-          {selectedPkg && (
+          {activeTab === 'compra' && selectedPkg && (
             <div
               className={`sticky-comprar ${!isSpecialOffer && popoverOpen ? 'max-md:!border-t-0' : ''}`}
               id="sticky-comprar"
