@@ -29,6 +29,7 @@
   --bg-base: #1b1b25;
   --bg-dropdown-panel: #272731;
   --text-content2: #d7d7d9;
+  --text-primary: #d7d7d9;
   --bg-panel: #1a1a22;
   --bg-tag-promo: #e53e3e;
   --text-bonus: #ff7a00;
@@ -42,12 +43,20 @@
 }
 
 .text-text-title { color: var(--text-title); }
+.text-text-primary { color: var(--text-primary); }
+.bg-text-primary { background-color: var(--text-primary); }
+.fill-text-primary { fill: var(--text-primary); }
 .bg-bg-account { background-color: var(--bg-account); }
 .bg-bg-unselected { background-color: var(--bg-unselected); }
 .bg-bg-selected { background-color: var(--bg-selected); }
 .outline-line { outline-color: var(--line); }
 .outline-box-border { outline-color: var(--box-border); }
+.focus-visible\:outline-box-border-focus:focus-visible { outline-color: var(--primary-red); }
 .outline-primary-red { outline-color: var(--primary-red); }
+.border-box-border { border-color: var(--box-border); }
+.border-primary-red { border-color: var(--primary-red); }
+.hover\:border-primary-red-hover:hover { border-color: var(--primary-red-hover); }
+.text-primary-red { color: var(--primary-red); }
 .text-text-secondary { color: var(--text-secondary); }
 .bg-primary-red { background-color: var(--primary-red); }
 .hover\:bg-primary-red-hover:hover { background-color: var(--primary-red-hover); }
@@ -59,6 +68,7 @@
 .text-bonus { color: var(--text-bonus); }
 .bg-icon-bottom-bar { background-color: var(--icon-bottom-bar); }
 .text-icon { color: var(--icon); }
+.text-2xs { font-size: 10px; line-height: 1.2; }
 .text-2xs\/none { font-size: 10px; line-height: 1; }
 .bg-bg-popup { background-color: var(--bg-popup); }
 

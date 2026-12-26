@@ -18,34 +18,41 @@ const MAX_MILESTONE = 1000;
 interface Milestone {
   value: number;
   label: string;
-  positionPct: number;
   rewardName: string;
   qty?: string;
+  imageUrl: string;
   kind: 'ticket' | 'token';
 }
+
+const TICKET_IMAGE_URL =
+  'https://cdn-gop.garenanow.com/gop/app/0000/100/067/item/0821/160/228/logo.png';
+const TICKET_X5_IMAGE_URL =
+  'https://cdn-gop.garenanow.com/gop/app/0000/100/067/item/0400/052/525/logo.png';
+const TOKEN_X20_IMAGE_URL =
+  'https://cdn-gop.garenanow.com/gop/app/0000/100/067/item/0400/052/516/logo.png';
 
 const MILESTONES: Milestone[] = [
   {
     value: 100,
     label: '100',
-    positionPct: 35,
     rewardName: 'Ticket de la Suerte',
+    imageUrl: TICKET_IMAGE_URL,
     kind: 'ticket',
   },
   {
     value: 500,
     label: '500',
-    positionPct: 62.5,
     rewardName: 'Ticket de la Suerte',
     qty: 'x5',
+    imageUrl: TICKET_X5_IMAGE_URL,
     kind: 'ticket',
   },
   {
     value: 1000,
     label: '1,000',
-    positionPct: 90,
     rewardName: 'Token Universal Arma Evo',
     qty: 'x20',
+    imageUrl: TOKEN_X20_IMAGE_URL,
     kind: 'token',
   },
 ];
@@ -54,18 +61,13 @@ function computeBarPercent(points: number, isLoggedIn: boolean): number {
   if (!isLoggedIn || points <= 0) return 0;
   if (points >= MAX_MILESTONE) return 100;
   if (points <= 100) {
-    return 10 + (points / 100) * 25;
+    return (points / 100) * (100 / 3);
   }
   if (points <= 500) {
-    return 35 + ((points - 100) / 400) * 27.5;
+    return 100 / 3 + ((points - 100) / 400) * (100 / 3);
   }
-  return 62.5 + ((points - 500) / 500) * 27.5;
+  return 200 / 3 + ((points - 500) / 500) * (100 / 3);
 }
-
-const TICKET_IMAGE_URL =
-  'https://cdn-gop.garenanow.com/gop/app/0000/100/067/item/0821/160/228/logo.png';
-const TOKEN_X20_IMAGE_URL =
-  'https://cdn-gop.garenanow.com/gop/app/0000/100/067/item/0400/052/516/logo.png';
 
 function TicketVoucherIcon({ cover = false }: { cover?: boolean }) {
   return (
@@ -169,262 +171,241 @@ export default function TopupEventSection({
   return (
     <div className="mb-7 flex flex-col gap-4">
       {/* Free Luck Ticket Card */}
-      <div className="relative w-full overflow-hidden rounded-[8px] border border-[#32323d] bg-gradient-to-r from-[#2c2c38] via-[#262631] to-[#2e2e3b] px-5 py-4 md:w-[calc(50%-8px)]">
-        {/* Top-left corner diagonal accent lines */}
-        <svg
+      <div className="relative mb-2 md:mb-3 md:max-w-[464px]">
+        <div
           aria-hidden="true"
-          viewBox="0 0 36 22"
-          className="pointer-events-none absolute left-0 top-0 h-[22px] w-[36px] opacity-[0.22]"
-          fill="none"
-        >
-          <path
-            d="M19 -1 L4 14 M29 -1 L18 10"
-            stroke="#d4d4df"
-            strokeWidth="1.6"
-            strokeLinecap="round"
-          />
-        </svg>
-
-        {/* Bottom-right corner diagonal accent lines */}
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 46 42"
-          className="pointer-events-none absolute bottom-0 right-0 h-[42px] w-[46px] opacity-[0.22]"
-          fill="none"
-        >
-          <path
-            d="M28 24 L9 43 M47 8 L17 38 M47 26 L31 42"
-            stroke="#d4d4df"
-            strokeWidth="1.6"
-            strokeLinecap="round"
-          />
-        </svg>
-
-        {/* Stylized F watermark matching Pagostore with serrated left teeth */}
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 210 122"
-          className="pointer-events-none absolute right-[74px] top-0 h-full w-auto opacity-[0.16]"
-          fill="none"
-        >
-          {/* Outer serrated frame + double-line top bar */}
-          <path
-            d="M12 124 L37 107 L19 105 L43 87 L24 85 L48 67 L29 65 L53 47 L38 45 L44 19 Q46 11 55 11 L166 11 L153 24 L74 24 Q65 24 62 33 L42 124"
-            stroke="#d4d4df"
-            strokeWidth="2.1"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          {/* Inner parallel F with rounded inner notch */}
-          <path
-            d="M52 124 L72 41 Q75 31 85 31 L194 31 L170 61 L107 61 Q96 61 94 69 Q92 77 103 77 L172 77 L151 103 L85 103 L80 124"
-            stroke="#d4d4df"
-            strokeWidth="2.1"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-
-        <div className="relative z-10 flex items-center justify-between gap-4">
-          <div className="min-w-0">
-            <div className="text-[16px] font-bold leading-snug text-white md:text-[17px]">
+          className="absolute h-full w-full rounded-md bg-[url('https://assets.garena.com/gop/mshop/www/live/assets/freefire-freeitem-bg-dark-78f12f2c.png')] bg-cover bg-right-top bg-no-repeat"
+        />
+        <div className="relative flex h-full w-full justify-between px-[18px] py-4">
+          <div className="flex flex-col items-start justify-center">
+            <div className="mb-0.5 text-base/none font-bold text-text-title">
               Ticket de la Suerte GRATIS
             </div>
-            <div className="mt-0.5 text-[12px] text-[#b8b8c4] md:text-[13px]">
+            <div className="mb-3 text-xs/4 text-text-secondary">
               Claim your exclusive free items
             </div>
             <button
               type="button"
               onClick={handleClaimClick}
               disabled={isLoggedIn && claimed}
-              className={`mt-3.5 inline-flex h-[34px] min-w-[92px] items-center justify-center rounded-[5px] border-none px-5 text-[13px] font-bold transition-colors ${
+              className={`inline-flex h-7 min-w-[80px] items-center justify-center gap-1.5 rounded-md border-0 px-3 py-1 text-center text-xs font-medium leading-none transition-colors ${
                 isLoggedIn && claimed
                   ? 'cursor-default bg-[#6f3334] text-[#b4807f]'
-                  : 'cursor-pointer bg-[#e53e3e] text-white hover:bg-[#cf2f27]'
+                  : 'cursor-pointer bg-primary-red text-white hover:bg-primary-red-hover'
               }`}
             >
               {isLoggedIn && claimed ? 'Claimed' : 'Claim'}
             </button>
           </div>
 
-          <div className="flex shrink-0 flex-col items-center">
-            <div className="mb-2 flex h-[60px] w-[60px] items-center justify-center overflow-hidden rounded-xl border border-[#3d3d4c] bg-[#1a1b24]">
+          <button
+            type="button"
+            onClick={() => setShowHelpModal(true)}
+            className="flex cursor-pointer flex-col items-center justify-center border-none bg-transparent p-0"
+          >
+            <div className="mb-2 flex h-[60px] w-[60px] items-center justify-center overflow-hidden rounded-xl border-0 bg-bg-base">
               <TicketVoucherIcon cover />
             </div>
-            <div className="flex items-center text-[11px] font-medium text-[#d4d4de]">
-              <span>Ticket de la Su...</span>
-              <button
-                type="button"
-                aria-label="Info Ticket"
-                onClick={() => setShowHelpModal(true)}
-                className="inline-flex cursor-pointer items-center border-none bg-transparent p-0 text-[13px] text-[#8f8fa0] transition-colors hover:text-white"
+            <div className="flex items-center text-2xs/none">
+              <div className="max-w-20 truncate font-medium text-[#d4d4de]">
+                Ticket de la Suerte
+              </div>
+              <svg
+                width="1em"
+                height="1em"
+                viewBox="0 0 80 80"
+                fill="none"
+                xmlns="http://www.w3.org/2000/svg"
+                className="ms-0.5 inline align-bottom text-icon"
               >
-                <svg
-                  width="1em"
-                  height="1em"
-                  viewBox="0 0 80 80"
-                  fill="none"
-                  xmlns="http://www.w3.org/2000/svg"
-                  className="ms-0.5 inline align-bottom text-icon"
-                >
-                  <path
-                    d="M44 26C44 23.7909 42.2091 22 40 22C37.7909 22 36 23.7909 36 26C36 28.2091 37.7909 30 40 30C42.2091 30 44 28.2091 44 26Z"
-                    fill="currentColor"
-                  />
-                  <path
-                    d="M43 54C43 55.6569 41.6569 57 40 57C38.3431 57 37 55.6569 37 54V37C37 35.3431 38.3431 34 40 34C41.6569 34 43 35.3431 43 37V54Z"
-                    fill="currentColor"
-                  />
-                  <path
-                    fillRule="evenodd"
-                    clipRule="evenodd"
-                    d="M5 25C5 13.9543 13.9543 5 25 5H55C66.0457 5 75 13.9543 75 25V55C75 66.0457 66.0457 75 55 75H25C13.9543 75 5 66.0457 5 55V25ZM25 11H55C62.732 11 69 17.268 69 25V55C69 62.732 62.732 69 55 69H25C17.268 69 11 62.732 11 55V25C11 17.268 17.268 11 25 11Z"
-                    fill="currentColor"
-                  />
-                </svg>
-              </button>
+                <path
+                  d="M44 26C44 23.7909 42.2091 22 40 22C37.7909 22 36 23.7909 36 26C36 28.2091 37.7909 30 40 30C42.2091 30 44 28.2091 44 26Z"
+                  fill="currentColor"
+                />
+                <path
+                  d="M43 54C43 55.6569 41.6569 57 40 57C38.3431 57 37 55.6569 37 54V37C37 35.3431 38.3431 34 40 34C41.6569 34 43 35.3431 43 37V54Z"
+                  fill="currentColor"
+                />
+                <path
+                  fillRule="evenodd"
+                  clipRule="evenodd"
+                  d="M5 25C5 13.9543 13.9543 5 25 5H55C66.0457 5 75 13.9543 75 25V55C75 66.0457 66.0457 75 55 75H25C13.9543 75 5 66.0457 5 55V25ZM25 11H55C62.732 11 69 17.268 69 25V55C69 62.732 62.732 69 55 69H25C17.268 69 11 62.732 11 55V25C11 17.268 17.268 11 25 11Z"
+                  fill="currentColor"
+                />
+              </svg>
             </div>
-          </div>
+          </button>
         </div>
       </div>
 
       {/* Cumulative Top-up Progress Card */}
-      <div className="w-full rounded-[8px] border border-[#32323d] bg-[#25252f] px-4 py-4 md:px-5">
-        <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <div className="flex items-center gap-1.5">
-              <span className="text-[18px] font-bold leading-tight text-white md:text-[20px]">
-                {isEN ? 'Cumulative Top-up' : 'Recarga acumulada'}
-              </span>
-              <button
-                type="button"
-                aria-label={isEN ? 'Cumulative top-up help' : 'Ayuda de recarga acumulada'}
-                onClick={() => setShowHelpModal(true)}
-                className="flex h-[18px] w-[18px] cursor-pointer items-center justify-center rounded-full border border-[#8e8e9d] bg-transparent p-0 text-[11px] font-semibold leading-none text-[#b0b0be] transition-colors hover:border-white hover:text-white"
-              >
-                ?
-              </button>
+      <div className="flex flex-col gap-3 rounded-[5px] bg-bg-panel p-3 outline outline-1 -outline-offset-1 outline-line">
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center gap-1">
+            <div className="text-base/none font-bold text-text-title md:text-xl/none">
+              {isEN ? 'Cumulative Top-up' : 'Recarga acumulada'}
             </div>
-
-            <div className="mt-1 flex items-center gap-1.5 text-[12px] text-[#c2c2ce] md:text-[13px]">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-[#9c9cab]">
-                <rect x="3" y="4" width="18" height="18" rx="2" />
-                <line x1="16" y1="2" x2="16" y2="6" />
-                <line x1="8" y1="2" x2="8" y2="6" />
-                <line x1="3" y1="10" x2="21" y2="10" />
+            <button
+              type="button"
+              aria-label={isEN ? 'terms and conditions' : 'términos y condiciones'}
+              onClick={() => setShowHelpModal(true)}
+              className="block cursor-pointer rounded-full border-0 bg-transparent p-0 text-sm text-icon transition-opacity hover:opacity-70 focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-0 focus-visible:outline-box-border-focus"
+            >
+              <svg width="1em" height="1em" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <g clipPath="url(#clip0_topup_help)">
+                  <path d="M4.8999 5.39848C4.89981 4.44579 5.67209 3.67344 6.62478 3.67344H7.37471C8.33038 3.67344 9.09977 4.45392 9.09971 5.40371C9.09967 6.05546 8.73195 6.65677 8.14619 6.94967L7.57416 7.23571C7.49793 7.27382 7.44978 7.35173 7.44978 7.43695V7.49844C7.44978 7.78839 7.21473 8.02344 6.92478 8.02344C6.63483 8.02344 6.39978 7.78839 6.39978 7.49844V7.43695C6.39978 6.95403 6.67262 6.51255 7.10456 6.29657L7.6766 6.01053C7.90385 5.8969 8.0497 5.66087 8.04971 5.40365C8.04973 5.0279 7.74459 4.72344 7.37471 4.72344H6.62478C6.25203 4.72344 5.94987 5.02563 5.9499 5.39838C5.94993 5.68833 5.7149 5.9234 5.42495 5.92343C5.135 5.92346 4.89993 5.68843 4.8999 5.39848Z" fill="currentColor" />
+                  <path d="M6.9999 10.1484C7.3865 10.1484 7.6999 9.83504 7.6999 9.44844C7.6999 9.06184 7.3865 8.74844 6.9999 8.74844C6.6133 8.74844 6.2999 9.06184 6.2999 9.44844C6.2999 9.83504 6.6133 10.1484 6.9999 10.1484Z" fill="currentColor" />
+                  <path fillRule="evenodd" clipRule="evenodd" d="M0.524902 6.99844C0.524902 3.42239 3.42386 0.523438 6.9999 0.523438C10.5759 0.523438 13.4749 3.42239 13.4749 6.99844C13.4749 10.5745 10.5759 13.4734 6.9999 13.4734C3.42386 13.4734 0.524902 10.5745 0.524902 6.99844ZM6.9999 1.57344C4.00376 1.57344 1.5749 4.00229 1.5749 6.99844C1.5749 9.99458 4.00376 12.4234 6.9999 12.4234C9.99605 12.4234 12.4249 9.99458 12.4249 6.99844C12.4249 4.00229 9.99605 1.57344 6.9999 1.57344Z" fill="currentColor" />
+                </g>
+                <defs>
+                  <clipPath id="clip0_topup_help">
+                    <rect width="14" height="14" fill="currentColor" />
+                  </clipPath>
+                </defs>
               </svg>
-              <span>23/12/2026, 1:00:00 a.m. - 4/1/2027, 12:59:00 a.m.</span>
-            </div>
-
-            {isLoggedIn && (
-              <div className="mt-1.5 flex items-center gap-1.5 text-[13px] text-[#d6d6e0]">
-                <span>{isEN ? 'Points earned:' : 'Puntos adquiridos:'}</span>
-                <span className="font-['Inter'] font-bold text-[#e53e3e]">
-                  {effectivePoints.toLocaleString('en-US')}
-                </span>
-                <span className="font-['Inter'] text-[#c8c8d4]">/1,000</span>
-                <SmallDiamondIcon />
-              </div>
-            )}
+            </button>
+            <div className="grow" />
+            <button
+              type="button"
+              onClick={() => setShowRewardsModal(true)}
+              className="cursor-pointer border-0 bg-transparent p-0 text-end text-sm/none font-bold text-primary-red transition-opacity hover:opacity-80 md:text-base/none"
+            >
+              {isEN ? 'View available rewards' : 'Ver recompensas disponibles'}
+            </button>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setShowRewardsModal(true)}
-            className="w-fit cursor-pointer border-none bg-transparent p-0 text-left text-[13px] font-bold text-[#e53e3e] transition-opacity hover:opacity-80 sm:text-[14px]"
-          >
-            {isEN ? 'View available rewards' : 'Ver recompensas disponibles'}
-          </button>
+          <div className="flex items-center text-xs/none text-text-secondary md:text-sm/none">
+            <svg width="1em" height="1em" viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg" className="me-1 shrink-0">
+              <path d="M3.90005 5.85005C3.65152 5.85005 3.45005 6.05152 3.45005 6.30005C3.45005 6.54858 3.65152 6.75005 3.90005 6.75005L8.10005 6.75005C8.34858 6.75005 8.55005 6.54858 8.55005 6.30005C8.55005 6.05152 8.34858 5.85005 8.10005 5.85005L3.90005 5.85005Z" fill="currentColor" />
+              <path d="M3.90005 7.95005C3.65152 7.95005 3.45005 8.15152 3.45005 8.40005C3.45005 8.64858 3.65152 8.85005 3.90005 8.85005H6.00005C6.24858 8.85005 6.45005 8.64858 6.45005 8.40005C6.45005 8.15152 6.24858 7.95005 6.00005 7.95005H3.90005Z" fill="currentColor" />
+              <path fillRule="evenodd" clipRule="evenodd" d="M4.20005 0.599976C4.44858 0.599976 4.65005 0.801447 4.65005 1.04998V1.20005H7.35005V1.04998C7.35005 0.801447 7.55152 0.599976 7.80005 0.599976C8.04858 0.599976 8.25005 0.801447 8.25005 1.04998V1.20005H9.60005C10.3456 1.20005 10.95 1.80446 10.95 2.55005V9.15005C10.95 10.227 10.077 11.1 9.00005 11.1H3.00005C1.92309 11.1 1.05005 10.227 1.05005 9.15005V2.55005C1.05005 1.80446 1.65446 1.20005 2.40005 1.20005H3.75005V1.04998C3.75005 0.801447 3.95152 0.599976 4.20005 0.599976ZM7.35005 2.10005V2.24998C7.35005 2.4985 7.55152 2.69998 7.80005 2.69998C8.04858 2.69998 8.25005 2.4985 8.25005 2.24998V2.10005H9.60005C9.84858 2.10005 10.05 2.30152 10.05 2.55005V3.6002H1.95005V2.55005C1.95005 2.30152 2.15152 2.10005 2.40005 2.10005H3.75005V2.24998C3.75005 2.4985 3.95152 2.69998 4.20005 2.69998C4.44858 2.69998 4.65005 2.4985 4.65005 2.24998V2.10005H7.35005ZM10.05 4.5002H1.95005V9.15005C1.95005 9.72995 2.42015 10.2 3.00005 10.2H9.00005C9.57995 10.2 10.05 9.72995 10.05 9.15005V4.5002Z" fill="currentColor" />
+            </svg>
+            <span>23/12/2026, 1:00:00 a.m. - 4/1/2027, 12:59:00 a.m.</span>
+          </div>
+
+          {isLoggedIn && (
+            <div className="flex items-center text-xs/none text-text-primary md:text-base/none">
+              <span className="me-0.5 md:font-medium">
+                {isEN ? 'Points earned:' : 'Puntos adquiridos:'}
+              </span>
+              <span className="font-['Inter'] font-medium text-primary-red">
+                {effectivePoints.toLocaleString('en-US')}
+              </span>
+              <span className="font-['Inter'] font-medium text-text-primary">/1,000</span>
+              <img
+                className="ms-1 h-3.5 w-3.5 md:-mt-1 md:h-4 md:w-4"
+                src="https://cdn-gop.garenanow.com/gop/app/0000/100/067/point.png"
+                alt=""
+              />
+            </div>
+          )}
         </div>
 
-        {/* Horizontal progress track + dots + reward boxes */}
-        <div className={`px-0.5 ${isLoggedIn && effectivePoints === 0 ? 'mt-9' : 'mt-5'}`}>
-          <div className="relative h-[10px] w-full rounded-full bg-[#dedee5]">
+        {/* Progress Track */}
+        <div
+          className={`overflow-x-auto pb-4 [scrollbar-width:thin] ${
+            isLoggedIn && effectivePoints === 0 ? 'pt-7' : 'pt-2'
+          }`}
+        >
+          <div className="relative flex w-max min-w-full items-start justify-between gap-2 md:gap-[100px] md:px-[78px]">
             {isLoggedIn && effectivePoints === 0 && (
-              <div
-                className="pointer-events-none absolute -top-[34px] z-[3] flex -translate-x-1/2 flex-col items-center"
-                style={{ left: '10%' }}
-              >
-                <div className="flex items-center gap-1 rounded-full bg-[#dcdce4] px-2.5 py-0.5 text-[12px] font-bold leading-tight text-[#22222d] shadow-md">
-                  <img
-                    src="https://cdn-gop.garenanow.com/gop/app/0000/100/067/point.png"
-                    alt=""
-                    className="h-3.5 w-3.5 object-contain"
-                  />
-                  <span className="font-['Inter']">0</span>
+              <div className="pointer-events-none absolute inset-x-[22px] top-0 z-[3] md:inset-x-[100px]">
+                <div className="relative w-0">
+                  <div className="absolute left-0 top-0 -translate-x-1/2 -translate-y-[28px]">
+                    <svg
+                      className="pointer-events-none absolute left-1/2 top-full -translate-x-1/2 fill-text-primary"
+                      aria-hidden="true"
+                      width="8"
+                      height="8"
+                      viewBox="0 0 8 8"
+                    >
+                      <path stroke="none" d="M0,0 H8 L4,4 Q4,4 4,4 Z" />
+                    </svg>
+                    <div className="flex items-center gap-1 rounded-full bg-text-primary px-2 py-1 text-xs/none font-medium text-bg-base">
+                      <img
+                        className="h-3 w-3"
+                        src="https://cdn-gop.garenanow.com/gop/app/0000/100/067/point.png"
+                        alt=""
+                      />
+                      <span className="font-['Inter']">0</span>
+                    </div>
+                  </div>
                 </div>
-                <span
-                  aria-hidden="true"
-                  className="-mt-[1px] h-0 w-0 border-x-[5px] border-t-[5px] border-x-transparent border-t-[#dcdce4]"
-                />
               </div>
             )}
 
-            <div
-              className="h-full rounded-full bg-[#e53e3e] transition-all duration-700 ease-out"
-              style={{ width: `${barPct}%` }}
-            />
+            <div className="absolute inset-x-0 top-0.5 flex h-2.5 rounded-full bg-[#D9D9D9]">
+              <div
+                className={`h-full w-[22px] rounded-s-full transition-colors duration-300 md:w-[100px] ${
+                  isLoggedIn && effectivePoints > 0 ? 'bg-primary-red' : ''
+                }`}
+              />
+              <div className="flex-1">
+                <div
+                  className={`h-full bg-primary-red transition-all duration-700 ease-out ${
+                    barPct >= 100 ? '' : 'rounded-e-full'
+                  }`}
+                  style={{ width: `${barPct}%` }}
+                />
+              </div>
+              <div
+                className={`h-full w-[22px] rounded-e-full transition-colors duration-300 md:w-[100px] ${
+                  isLoggedIn && effectivePoints >= MAX_MILESTONE ? 'bg-primary-red' : ''
+                }`}
+              />
+            </div>
 
             {/* Dot 0 */}
-            <span
-              className={`absolute top-1/2 h-[14px] w-[14px] -translate-x-1/2 -translate-y-1/2 rounded-full border-[3.5px] bg-white transition-colors duration-300 ${
-                isLoggedIn && effectivePoints > 0 ? 'border-[#e53e3e]' : 'border-[#b4b4c0]'
-              }`}
-              style={{ left: '10%' }}
-            />
-
-            {MILESTONES.map((m) => {
-              const reached = isLoggedIn && effectivePoints >= m.value;
-              return (
-                <span
-                  key={m.value}
-                  className={`absolute top-1/2 h-[14px] w-[14px] -translate-x-1/2 -translate-y-1/2 rounded-full border-[3.5px] bg-white transition-colors duration-300 ${
-                    reached ? 'border-[#e53e3e]' : 'border-[#b4b4c0]'
+            <div className="relative z-[1] flex w-11 shrink-0 flex-col items-center gap-3">
+              <div className="relative h-3.5 w-3.5 shrink-0">
+                <div
+                  className={`absolute h-3.5 w-3.5 rounded-full transition-colors duration-300 ${
+                    isLoggedIn && effectivePoints > 0 ? 'bg-primary-red' : 'bg-[#D9D9D9]'
                   }`}
-                  style={{ left: `${m.positionPct}%` }}
                 />
-              );
-            })}
-          </div>
-
-          {/* Labels & reward boxes positioned directly below each dot */}
-          <div className="relative mt-3 h-[74px] w-full">
-            <div
-              className={`absolute top-0 -translate-x-1/2 text-center font-['Inter'] text-[12px] font-medium ${
-                isLoggedIn && effectivePoints > 0 ? 'text-[#e53e3e]' : 'text-[#dedee5]'
-              }`}
-              style={{ left: '10%' }}
-            >
-              0
+                <div className="absolute inset-1 h-1.5 w-1.5 rounded-full bg-white" />
+              </div>
+              <div
+                className={`font-['Inter'] text-2xs md:text-xs/none ${
+                  isLoggedIn && effectivePoints > 0 ? 'text-primary-red' : 'text-text-primary'
+                }`}
+              >
+                0
+              </div>
             </div>
 
             {MILESTONES.map((m) => {
               const reached = isLoggedIn && effectivePoints >= m.value;
               return (
-                <div
-                  key={m.value}
-                  className="absolute top-0 flex -translate-x-1/2 flex-col items-center"
-                  style={{ left: `${m.positionPct}%` }}
-                >
-                  <div
-                    className={`relative flex h-[48px] w-[48px] items-center justify-center overflow-hidden rounded-[5px] border bg-[#30303c] p-1 transition-colors ${
-                      reached ? 'border-[#e53e3e]/75 shadow-[0_0_10px_rgba(229,62,62,0.22)]' : 'border-[#3d3d4a]'
-                    }`}
-                  >
-                    {m.kind === 'ticket' ? <TicketVoucherIcon /> : <TokenHexIcon />}
-                    {m.qty && (
-                      <span className="absolute bottom-0.5 right-1 text-[10px] font-bold leading-none text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
-                        {m.qty}
-                      </span>
-                    )}
+                <div key={m.value} className="relative z-[1] flex w-11 shrink-0 flex-col items-center gap-1">
+                  <div className="relative h-3.5 w-3.5 shrink-0">
+                    <div
+                      className={`absolute h-3.5 w-3.5 rounded-full transition-colors duration-300 ${
+                        reached ? 'bg-primary-red' : 'bg-[#D9D9D9]'
+                      }`}
+                    />
+                    <div className="absolute inset-1 h-1.5 w-1.5 rounded-full bg-white" />
                   </div>
-                  <span
-                    className={`mt-1.5 font-['Inter'] text-[12px] font-medium ${
-                      reached ? 'text-[#e53e3e]' : 'text-[#dedee5]'
+                  <div>
+                    <div
+                      className={`relative h-11 w-11 shrink-0 overflow-hidden rounded bg-bg-popup p-1.5 outline outline-1 -outline-offset-1 transition-colors ${
+                        reached ? 'outline-primary-red' : 'outline-line'
+                      }`}
+                    >
+                      <img
+                        src={m.imageUrl}
+                        alt={m.qty ? `${m.rewardName} ${m.qty}` : m.rewardName}
+                        className="h-full w-full object-contain"
+                      />
+                    </div>
+                  </div>
+                  <div
+                    className={`font-['Inter'] text-2xs md:text-xs/none ${
+                      reached ? 'text-primary-red' : 'text-text-primary'
                     }`}
                   >
                     {m.label}
-                  </span>
+                  </div>
                 </div>
               );
             })}
@@ -432,12 +413,12 @@ export default function TopupEventSection({
         </div>
 
         {!isLoggedIn ? (
-          <div className="mt-2 text-[12px] text-[#b4b4c2]">
+          <div className="text-xs/none text-text-secondary md:text-sm/none">
             *{' '}
             <button
               type="button"
               onClick={onRequireLogin}
-              className="cursor-pointer border-none bg-transparent p-0 font-bold text-[#dedee5] hover:underline"
+              className="cursor-pointer border-0 bg-transparent p-0 font-bold text-text-primary hover:underline"
             >
               {isEN ? 'Log in' : 'Inicia sesión'}
             </button>{' '}
@@ -446,24 +427,28 @@ export default function TopupEventSection({
               : 'para seguir el progreso acumulado de tus recargas'}
           </div>
         ) : nextMilestone ? (
-          <div className="mt-2 text-[13px] text-[#dedee5]">
+          <div className="text-xs/none text-text-primary md:text-sm/none">
             {isEN ? (
               <>
-                You need{' '}
-                <span className="font-['Inter'] font-bold text-[#e53e3e]">
-                  {missingPoints.toLocaleString('en-US')}
-                </span>{' '}
-                more to reach{' '}
-                <span className="font-bold text-[#e53e3e]">+{nextRewardLabel}</span>
+                <span>You need </span>
+                <strong className="font-['Inter'] font-medium text-primary-red">
+                  <span>{missingPoints.toLocaleString('en-US')}</span>
+                </strong>
+                <span> more to reach </span>
+                <span className="font-medium text-primary-red">
+                  <span>+{nextRewardLabel}</span>
+                </span>
               </>
             ) : (
               <>
-                Te faltan{' '}
-                <span className="font-['Inter'] font-bold text-[#e53e3e]">
-                  {missingPoints.toLocaleString('en-US')}
-                </span>{' '}
-                para llegar a{' '}
-                <span className="font-bold text-[#e53e3e]">+{nextRewardLabel}</span>
+                <span>Te faltan </span>
+                <strong className="font-['Inter'] font-medium text-primary-red">
+                  <span>{missingPoints.toLocaleString('en-US')}</span>
+                </strong>
+                <span> para llegar a </span>
+                <span className="font-medium text-primary-red">
+                  <span>+{nextRewardLabel}</span>
+                </span>
               </>
             )}
           </div>
