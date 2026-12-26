@@ -204,7 +204,7 @@ export default function TopupEventSection({
         <svg
           aria-hidden="true"
           viewBox="0 0 210 122"
-          className="pointer-events-none absolute right-[28px] top-0 h-full w-auto opacity-[0.16]"
+          className="pointer-events-none absolute right-[74px] top-0 h-full w-auto opacity-[0.16]"
           fill="none"
         >
           {/* Outer serrated frame + double-line top bar */}
