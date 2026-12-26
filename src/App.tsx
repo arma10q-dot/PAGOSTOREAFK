@@ -1059,7 +1059,7 @@ export default function App() {
     paypalLoadTimerRef.current = window.setTimeout(() => {
       paypalLoadTimerRef.current = null;
       setIsPayPalLoading(false);
-    }, 1300);
+    }, 3000);
   };
 
   const handleCancelPayment = () => {
@@ -1118,7 +1118,7 @@ export default function App() {
       setScreen('loading-exito');
       setTimeout(() => {
         setScreen('exito');
-      }, 1000);
+      }, 3000);
     }, 2000);
   };
 
@@ -2232,8 +2232,9 @@ export default function App() {
       {screen === 'loading-paypal' && (
         <div className="screen bg-white" id="pantalla-cargando-paypal">
           <div className="relative flex h-[96px] w-[96px] items-center justify-center">
-            <div className="circulo-carga absolute inset-0 m-0 h-full w-full" />
+            <div className="absolute inset-0 h-full w-full animate-spin rounded-full border-4 border-[#f3f3f3] border-t-[#0070ba]" />
             <svg
+              className="relative z-[1] block"
               width="38"
               height="38"
               viewBox="0 0 24 24"
@@ -2300,8 +2301,9 @@ export default function App() {
                 aria-label="Cargando PayPal"
               >
                 <div className="relative flex h-[96px] w-[96px] items-center justify-center">
-                  <div className="circulo-carga absolute inset-0 m-0 h-full w-full" />
+                  <div className="absolute inset-0 h-full w-full animate-spin rounded-full border-4 border-[#f3f3f3] border-t-[#0070ba]" />
                   <svg
+                    className="relative z-[1] block"
                     width="38"
                     height="38"
                     viewBox="0 0 24 24"
