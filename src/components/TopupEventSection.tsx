@@ -170,6 +170,36 @@ export default function TopupEventSection({
     <div className="mb-7 flex flex-col gap-4">
       {/* Free Luck Ticket Card */}
       <div className="relative w-full overflow-hidden rounded-[8px] border border-[#32323d] bg-gradient-to-r from-[#2c2c38] via-[#262631] to-[#2e2e3b] px-5 py-4 md:w-[calc(50%-8px)]">
+        {/* Top-left corner diagonal accent lines */}
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 36 22"
+          className="pointer-events-none absolute left-0 top-0 h-[22px] w-[36px] opacity-[0.22]"
+          fill="none"
+        >
+          <path
+            d="M19 -1 L4 14 M29 -1 L18 10"
+            stroke="#d4d4df"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+          />
+        </svg>
+
+        {/* Bottom-right corner diagonal accent lines */}
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 46 42"
+          className="pointer-events-none absolute bottom-0 right-0 h-[42px] w-[46px] opacity-[0.22]"
+          fill="none"
+        >
+          <path
+            d="M28 24 L9 43 M47 8 L17 38 M47 26 L31 42"
+            stroke="#d4d4df"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+          />
+        </svg>
+
         {/* Stylized F watermark matching Pagostore with serrated left teeth */}
         <svg
           aria-hidden="true"
